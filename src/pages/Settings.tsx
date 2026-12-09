@@ -14,6 +14,7 @@ import {
 } from "../lib/api";
 import { Segmented, Toggle, useAction, useToast } from "../components/ui";
 import { IconReload } from "../components/Icons";
+import { UpdatesCard } from "../components/Updates";
 
 // ---------- shortcut recorder ----------
 
@@ -421,6 +422,8 @@ export function SettingsPage({
           </div>
         </div>
       </section>
+
+      <UpdatesCard autoUpdate={s.autoUpdate} onAutoUpdate={(v) => set("autoUpdate", v)} />
 
       <section className="card about">
         <div className="about-line">

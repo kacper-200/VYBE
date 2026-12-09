@@ -7,6 +7,7 @@ import { LibraryPage } from "./pages/Library";
 import { SettingsPage } from "./pages/Settings";
 import { IconClose, IconDisc, IconLayers, IconLibrary, IconMinus, IconSettings } from "./components/Icons";
 import { ToastProvider, useAction } from "./components/ui";
+import { hasPendingUpdate, useUpdateState } from "./components/Updates";
 
 type Page = "player" | "library" | "settings";
 
@@ -42,6 +43,7 @@ function Shell() {
   const { ready, player, settings, setSettings, overlayVisible } = useAppState();
   const [page, setPage] = useState<Page>("player");
   useThemeAttrs(settings);
+  const update = useUpdateState();
   useEvent<string>(EVT.navigate, (p) => {
     if (p === "player" || p === "library" || p === "settings") setPage(p);
   });
@@ -83,6 +85,7 @@ function Shell() {
           >
             {n.icon}
             <span>{n.label}</span>
+            {n.id === "settings" && hasPendingUpdate(update) && <i className="tab-dot" aria-label="Update available" />}
           </button>
         ))}
       </nav>

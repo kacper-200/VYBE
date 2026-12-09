@@ -152,6 +152,9 @@ pub struct Settings {
     /// GPU acceleration for VYBE's WebViews (applied on restart). Turning it
     /// off avoids GPU contention with games at the cost of some CPU.
     pub hardware_acceleration: bool,
+    /// Check GitHub for new releases, download in the background and install
+    /// when VYBE quits.
+    pub auto_update: bool,
     /// Last player volume (0–100), re-applied on every player page load.
     pub volume: Option<f64>,
     /// Bumped when default shortcuts change, to migrate older installs once.
@@ -175,6 +178,7 @@ impl Default for Settings {
             shortcuts: Shortcuts::default(),
             discord: DiscordSettings::default(),
             hardware_acceleration: true,
+            auto_update: true,
             volume: None,
             shortcuts_version: 1,
             onboarded: false,

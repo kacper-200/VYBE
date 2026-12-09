@@ -10,6 +10,7 @@ mod player;
 mod settings;
 mod shortcuts;
 mod tray;
+mod updater;
 #[cfg(windows)]
 mod win_perf;
 
@@ -64,6 +65,7 @@ pub struct AppState {
     pub shortcut_errors: Mutex<BTreeMap<String, String>>,
     pub overlay_expected: Mutex<Option<(i32, i32)>>,
     pub discord: Mutex<Option<discord::DiscordHandle>>,
+    pub updates: updater::Updates,
     pub save_gen: AtomicU64,
 }
 
@@ -184,7 +186,8 @@ pub fn show_main(app: &AppHandle, page: Option<&str>) -> AppResult<()> {
     Ok(())
 }
 
-pub fn quit(app: &AppHandle) {
+/// Persist state and stop background workers before the process ends.
+pub fn prepare_exit(app: &AppHandle) {
     save_now(app);
     if let Some(d) = app.state::<AppState>().discord.lock_safe().as_ref() {
         d.stop();
@@ -196,6 +199,12 @@ pub fn quit(app: &AppHandle) {
             h.stop();
         }
     }
+}
+
+pub fn quit(app: &AppHandle) {
+    prepare_exit(app);
+    // A downloaded update installs now (the installer exits this process).
+    updater::install_on_quit(app);
     app.exit(0);
 }
 
@@ -239,6 +248,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         shortcut_errors: Mutex::new(BTreeMap::new()),
         overlay_expected: Mutex::new(None),
         discord: Mutex::new(Some(discord::start())),
+        updates: updater::Updates::default(),
         save_gen: AtomicU64::new(0),
     });
 
@@ -259,6 +269,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     if let Err(e) = overlay::apply(&handle) {
         eprintln!("[vybe] overlay: {e}");
     }
+    updater::start_auto(handle.clone());
     // First run: show the YouTube Music window so the user can sign in.
     if !settings.onboarded && settings.source == settings::Source::Embedded {
         let _ = player::ytm::ensure_window(&handle, true);
@@ -284,6 +295,7 @@ pub fn run() {
             Some(vec!["--autostart"]),
         ))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(setup)
         .on_window_event(|window, event| {
             let app = window.app_handle();
@@ -343,6 +355,9 @@ pub fn run() {
             commands::quit_app,
             commands::restart_app,
             commands::open_spotify,
+            commands::update_state,
+            commands::update_check,
+            commands::update_install_now,
         ])
         .build(tauri::generate_context!())
         .expect("error while building VYBE");

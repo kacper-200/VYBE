@@ -44,6 +44,12 @@
 **Requirements:** Windows 10 or 11 (64-bit). The WebView2 runtime is included with Windows 10/11;
 the installer fetches it automatically if missing.
 
+**Updates:** VYBE checks GitHub for new releases and shows your version and the latest one in
+**Settings → Updates**. With *Automatic updates* on (default), a new version downloads in the
+background and installs when you quit VYBE, never mid-game. You can also click **Check now** /
+**Update now**. Every update is signature-verified before it installs. (Versions before 1.0.3
+have no updater; install 1.0.3 once manually.)
+
 **Uninstall:** *Settings → Apps → VYBE → Uninstall*. The uninstaller can also remove your
 VYBE data.
 
@@ -119,6 +125,22 @@ cd src-tauri; cargo test --lib   # backend unit tests
 
 The installer is written to `src-tauri\target\release\bundle\nsis\`, and the standalone exe to
 `src-tauri\target\release\VYBE.exe`.
+
+### Releasing an update
+
+Updates are signed with a private key that must stay outside the repository. The public key
+is in `tauri.conf.json`.
+
+```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY = Get-Content "$env:USERPROFILE\.tauri\vybe-updater.key" -Raw
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
+npm run tauri build                                   # also writes VYBE_x.y.z_x64-setup.exe.sig
+python scripts/make-latest-json.py "What changed"     # writes release/latest.json
+```
+
+Upload the installer **and** `latest.json` to a new GitHub release. The app reads
+`releases/latest/download/latest.json`, so only the latest published release is offered.
+Losing the private key means existing installs can no longer verify updates, so back it up.
 
 ### How it works
 

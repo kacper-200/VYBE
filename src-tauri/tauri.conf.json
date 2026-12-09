@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "VYBE",
   "mainBinaryName": "VYBE",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "identifier": "pl.veltrona.vybe",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -51,6 +51,18 @@
           "Polish"
         ],
         "displayLanguageSelector": false
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE5QUY0NTcwNkIwRjczNEYKUldSUGN3OXJjRVd2R1F0NEtnYVMrdGhZWVh0ZUpVMkErWjViUGJJUWtQSUZzSjVobVN2dHAvdmgK",
+      "endpoints": [
+        "https://github.com/kacper-200/VYBE/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

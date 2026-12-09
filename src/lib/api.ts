@@ -45,6 +45,7 @@ export interface Settings {
   shortcuts: Shortcuts;
   discord: { enabled: boolean; showButton: boolean };
   hardwareAcceleration: boolean;
+  autoUpdate: boolean;
   volume: number | null;
   onboarded: boolean;
 }
@@ -118,6 +119,26 @@ export interface Bootstrap {
   overlayVisible: boolean;
 }
 
+export type UpdateStatus =
+  | "idle"
+  | "checking"
+  | "up-to-date"
+  | "available"
+  | "downloading"
+  | "ready"
+  | "installing"
+  | "error";
+
+export interface UpdateState {
+  status: UpdateStatus;
+  current: string;
+  latest: string | null;
+  notes: string | null;
+  progress: number | null;
+  error: string | null;
+  checkedAt: number | null;
+}
+
 // ---------- commands ----------
 
 export type PlayerAction = "toggle" | "play" | "pause" | "next" | "previous" | "seek" | "volume" | "volume-step" | "mute";
@@ -163,6 +184,9 @@ export const api = {
   quit: () => invoke<void>("quit_app"),
   restart: () => invoke<void>("restart_app"),
   openSpotify: (query?: string) => invoke<void>("open_spotify", { query: query ?? null }),
+  updateState: () => invoke<UpdateState>("update_state"),
+  updateCheck: () => invoke<UpdateState>("update_check"),
+  updateInstallNow: () => invoke<void>("update_install_now"),
 };
 
 // ---------- events ----------
@@ -173,6 +197,7 @@ export const EVT = {
   library: "vybe://library",
   navigate: "vybe://navigate",
   overlayVisible: "vybe://overlay-visible",
+  update: "vybe://update",
 } as const;
 
 export function on<T>(event: string, cb: (payload: T) => void): Promise<UnlistenFn> {

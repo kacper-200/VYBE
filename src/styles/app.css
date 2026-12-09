@@ -333,6 +333,19 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 14px; heigh
 .about-line { display: flex; align-items: center; justify-content: space-between; }
 .about .btn { margin-top: 10px; }
 
+/* ============ updates ============ */
+.version-pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 20px; background: var(--bg-3); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.version-pill.is-new { background: rgba(var(--accent-rgb), 0.18); color: var(--accent-2); }
+.update-line { font-size: 12.5px; margin: 6px 0 2px; }
+.update-line.tone-ok { color: var(--ok); }
+.update-line.tone-new { color: var(--accent-2); }
+.update-line.tone-muted { color: var(--muted); }
+.update-line.tone-error { color: var(--danger); }
+.update-bar { height: 4px; border-radius: 4px; background: var(--bg-3); margin-top: 8px; overflow: hidden; }
+.update-bar > div { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width 0.3s; }
+.tab { position: relative; }
+.tab-dot { position: absolute; top: 5px; right: calc(50% - 16px); width: 7px; height: 7px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 0 2px var(--bg-1); }
+
 /* ============ toasts ============ */
 .toasts { position: fixed; left: 12px; right: 12px; bottom: 74px; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; z-index: 50; }
 .toast {

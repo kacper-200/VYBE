@@ -1,6 +1,6 @@
 [package]
 name = "vybe"
-version = "1.0.2"
+version = "1.0.3"
 description = "VYBE - gaming music companion for YouTube Music"
 authors = ["Veltrona"]
 license = "MIT"
@@ -28,6 +28,7 @@ tauri-plugin-autostart = "2.7.0"
 tauri-plugin-single-instance = "2.5.5"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 base64 = "0.23.1"
+tauri-plugin-updater = "2.14.1"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Foundation", "Media_Control", "Storage_Streams", "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Com", "Win32_UI_Shell", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_Media_Audio", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Foundation_Collections"] }

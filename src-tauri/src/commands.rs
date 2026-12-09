@@ -149,6 +149,25 @@ pub fn open_spotify(app: AppHandle, query: Option<String>) -> AppResult<()> {
         .map_err(|_| "Could not open Spotify. Is the Spotify app installed?".into())
 }
 
+// ---------------- updates ----------------
+
+#[tauri::command]
+pub fn update_state(app: AppHandle) -> crate::updater::UpdateState {
+    crate::updater::snapshot(&app)
+}
+
+/// Manual "Check now".
+#[tauri::command]
+pub async fn update_check(app: AppHandle) -> AppResult<crate::updater::UpdateState> {
+    crate::updater::check(&app).await
+}
+
+/// "Update now": download if needed, install and restart.
+#[tauri::command]
+pub async fn update_install_now(app: AppHandle) -> AppResult<()> {
+    crate::updater::install_now(&app).await
+}
+
 // ---------------- overlay ----------------
 
 #[tauri::command]

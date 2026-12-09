@@ -35,6 +35,9 @@ const COMMANDS: &[&str] = &[
     "quit_app",
     "restart_app",
     "open_spotify",
+    "update_state",
+    "update_check",
+    "update_install_now",
 ];
 
 fn main() {
