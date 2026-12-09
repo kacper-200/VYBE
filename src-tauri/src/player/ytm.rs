@@ -326,13 +326,36 @@ pub fn handle_report(app: &AppHandle, r: YtmReport) {
             return;
         }
     } else if let Some(vid) = &video_id {
-        let mut q = state.queue.lock_safe();
-        let stale = q.as_ref().is_some_and(|q| {
-            q.current().and_then(|t| t.video_id.as_deref()) != Some(vid.as_str())
-                && now_ms() - q.nav_at > 8000
-        });
-        if stale {
-            *q = None; // the user picked something else inside YouTube Music
+        // What VYBE showed until now (lock order: player before queue).
+        let (prev_id, prev_remaining) = {
+            let p = state.player.lock_safe();
+            let pos = p.position
+                + if p.playing { (now_ms() - p.updated_at).max(0) as f64 / 1000.0 } else { 0.0 };
+            (p.track.as_ref().map(|t| t.id.clone()), p.duration.map(|d| d - pos))
+        };
+        let decision = {
+            let q = state.queue.lock_safe();
+            q.as_ref().map_or(QueueDecision::Keep, |q| {
+                queue_decision(
+                    q.current().and_then(|t| t.video_id.as_deref()),
+                    vid,
+                    now_ms() - q.nav_at,
+                    prev_id.as_deref(),
+                    prev_remaining,
+                )
+            })
+        };
+        match decision {
+            QueueDecision::Keep => {}
+            // Gapless playback: YouTube Music rolled into its own next track
+            // at the end of ours, without an `ended` event. Continue VYBE's queue.
+            QueueDecision::Advance => {
+                if matches!(super::queue_step(app, Action::Next), Ok(true)) {
+                    return;
+                }
+            }
+            // The user picked something else inside YouTube Music.
+            QueueDecision::Clear => *state.queue.lock_safe() = None,
         }
     }
 
@@ -375,6 +398,28 @@ pub fn handle_report(app: &AppHandle, r: YtmReport) {
     });
 }
 
+#[derive(Debug, PartialEq)]
+enum QueueDecision {
+    Keep,
+    Advance,
+    Clear,
+}
+
+/// What to do with VYBE's local queue when the page reports `reported`.
+fn queue_decision(
+    queued: Option<&str>,
+    reported: &str,
+    since_nav_ms: i64,
+    prev_track: Option<&str>,
+    prev_remaining: Option<f64>,
+) -> QueueDecision {
+    if queued == Some(reported) || since_nav_ms <= 8000 {
+        return QueueDecision::Keep; // on track, or still loading our navigation
+    }
+    let finished_ours = prev_track.is_some() && prev_track == queued && prev_remaining.is_some_and(|r| r <= 6.0);
+    if finished_ours { QueueDecision::Advance } else { QueueDecision::Clear }
+}
+
 /// YouTube Music updates the URL/video id and the Media Session metadata at
 /// slightly different moments, so a report taken mid-transition can pair the
 /// new id with the previous title. Only commit a track once its media is
@@ -394,6 +439,19 @@ mod tests {
 
     fn t(id: &str, title: &str) -> Track {
         Track { id: id.into(), video_id: Some(id.into()), title: title.into(), artist: None, album: None, artwork: None, duration: Some(100.0) }
+    }
+
+    #[test]
+    fn gapless_end_advances_queue_but_user_choice_clears_it() {
+        use QueueDecision::*;
+        // Still on the queued track.
+        assert_eq!(queue_decision(Some("a"), "a", 60_000, Some("a"), Some(100.0)), Keep);
+        // Just navigated: page still loading.
+        assert_eq!(queue_decision(Some("a"), "x", 2_000, Some("a"), Some(100.0)), Keep);
+        // Our track ended and YouTube Music rolled on gaplessly.
+        assert_eq!(queue_decision(Some("a"), "x", 200_000, Some("a"), Some(1.5)), Advance);
+        // User picked another song mid-track.
+        assert_eq!(queue_decision(Some("a"), "x", 60_000, Some("a"), Some(120.0)), Clear);
     }
 
     #[test]

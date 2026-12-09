@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "VYBE",
   "mainBinaryName": "VYBE",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "identifier": "pl.veltrona.vybe",
   "build": {
     "beforeDevCommand": "npm run dev",

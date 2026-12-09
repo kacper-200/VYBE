@@ -18,6 +18,9 @@
   } catch (_) { /* best effort */ }
 
   const handlers = Object.create(null);
+  // Track-relative position as YouTube Music publishes it for Windows' media
+  // controls (setPositionState). Used as a fallback timing source.
+  let posState = null;
   try {
     // Capture the handlers YouTube Music registers for media keys so VYBE can
     // trigger exactly the same actions as a hardware media key would.
@@ -26,6 +29,17 @@
       handlers[action] = handler;
       return orig.call(this, action, handler);
     };
+    const origPos = MediaSession.prototype.setPositionState;
+    if (typeof origPos === 'function') {
+      MediaSession.prototype.setPositionState = function (st) {
+        try {
+          posState = st && Number.isFinite(st.duration) && Number.isFinite(st.position)
+            ? { duration: st.duration, position: st.position, rate: st.playbackRate || 1, at: performance.now() }
+            : null;
+        } catch (_) {}
+        return origPos.call(this, st);
+      };
+    }
     const desc = Object.getOwnPropertyDescriptor(MediaSession.prototype, 'metadata');
     if (desc && desc.set) {
       Object.defineProperty(MediaSession.prototype, 'metadata', {
@@ -88,6 +102,35 @@
     setVolume(n);
   };
 
+  // YouTube Music plays gapless: the next track is appended to the same
+  // <video>, whose currentTime/duration keep counting across tracks. The
+  // player's own API (what its progress bar uses) is track-relative.
+  const fin = (n) => (typeof n === 'number' && Number.isFinite(n) ? n : null);
+  const timing = () => {
+    const v = video();
+    const mp = document.getElementById('movie_player');
+    let position = null;
+    let duration = null;
+    try {
+      if (mp && typeof mp.getCurrentTime === 'function' && typeof mp.getDuration === 'function') {
+        position = fin(Number(mp.getCurrentTime()));
+        duration = fin(Number(mp.getDuration()));
+      }
+    } catch (_) {}
+    if ((position == null || !(duration > 0)) && posState && posState.duration > 0) {
+      const playing = !!v && !v.paused;
+      const elapsed = playing ? ((performance.now() - posState.at) / 1000) * posState.rate : 0;
+      position = Math.min(posState.duration, posState.position + elapsed);
+      duration = posState.duration;
+    }
+    if (position == null || !(duration > 0)) {
+      position = v ? fin(v.currentTime) : null;
+      duration = v && v.duration > 0 ? fin(v.duration) : null;
+    }
+    if (position != null && duration != null) position = Math.max(0, Math.min(position, duration));
+    return { position, duration: duration > 0 ? duration : null };
+  };
+
   const snapshot = (reason) => {
     const v = video();
     const md = navigator.mediaSession ? navigator.mediaSession.metadata : null;
@@ -113,7 +156,7 @@
       const val = cfg && typeof cfg.get === 'function' ? cfg.get('LOGGED_IN') : undefined;
       if (typeof val === 'boolean') loggedIn = val;
     } catch (_) {}
-    const dur = v && Number.isFinite(v.duration) && v.duration > 0 ? v.duration : null;
+    const t = timing();
     return {
       reason,
       hasPlayer: !!document.querySelector('ytmusic-app'),
@@ -125,8 +168,8 @@
       artist: md ? str(md.artist) : null,
       album: md ? str(md.album) : null,
       artwork,
-      duration: dur,
-      position: v && Number.isFinite(v.currentTime) ? v.currentTime : null,
+      duration: t.duration,
+      position: t.position,
       playing: !!v && !v.paused && !v.ended,
       loggedIn,
       stillThere: stillThereVisible(),
@@ -194,9 +237,14 @@
           if (handlers.previoustrack) handlers.previoustrack({ action: 'previoustrack' });
           else click('ytmusic-player-bar .previous-button');
           break;
-        case 'seek':
-          if (v && Number.isFinite(arg)) v.currentTime = Math.max(0, arg);
+        case 'seek': {
+          if (!Number.isFinite(arg)) break;
+          const mp = document.getElementById('movie_player');
+          // Track-relative seek (the raw <video> time spans gapless tracks).
+          if (mp && typeof mp.seekTo === 'function') mp.seekTo(Math.max(0, arg), true);
+          else if (v) v.currentTime = Math.max(0, arg);
           break;
+        }
         case 'volume':
           if (Number.isFinite(arg)) setVolume(arg);
           break;

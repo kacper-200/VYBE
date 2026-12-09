@@ -4246,7 +4246,7 @@ dependencies = [
 
 [[package]]
 name = "vybe"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "base64 0.23.1",
  "rusqlite",

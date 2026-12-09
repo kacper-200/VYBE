@@ -1,6 +1,6 @@
 [package]
 name = "vybe"
-version = "1.0.1"
+version = "1.0.2"
 description = "VYBE - gaming music companion for YouTube Music"
 authors = ["Veltrona"]
 license = "MIT"
