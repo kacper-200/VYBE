@@ -1,161 +1,165 @@
-# VYBE
+<p align="center">
+  <img src="src-tauri/icons/128x128@2x.png" width="96" alt="VYBE icon" />
+</p>
 
-A compact Windows music companion for **YouTube Music** with an optional in-game overlay,
-global hotkeys, a tray icon and a local library. Built with Tauri 2, Rust, React + TypeScript
-(strict) and SQLite.
+<h1 align="center">VYBE</h1>
 
-## How YouTube Music is integrated
+<p align="center">
+  A lightweight Windows music companion for <b>YouTube Music</b> and <b>Spotify</b>,
+  built for gaming: an in-game overlay, global hotkeys and a tiny footprint.
+</p>
 
-VYBE does **not** download, extract, proxy or redistribute audio, and uses no private API.
+<p align="center">
+  <a href="https://github.com/kacper-200/VYBE/releases/latest"><b>Download for Windows</b></a>
+</p>
 
-- **YouTube Music in VYBE (default):** the official `music.youtube.com` web player runs in its own
-  VYBE window (WebView2 / Edge engine). You sign in there once; Premium, ads, quality and
-  restrictions are all handled by YouTube itself. A small bridge script only *reads* what the page
-  already publishes (Media Session metadata, `<video>` state) and triggers the page's own media-key
-  handlers (the same actions as a hardware Next/Play key). The page can call exactly one VYBE
-  command (`ytm_report`), enforced by a Tauri capability scoped to `https://music.youtube.com/*`.
-  Closing that window only hides it; playback continues.
-- **Windows media session (GSMTC):** fallback that reads/controls whatever Windows reports as
-  "now playing" (YouTube Music in Edge/Chrome/Opera or its installed PWA) through
-  `GlobalSystemMediaTransportControlsSessionManager`. Event-driven, no injection. Useful if Google
-  sign-in is ever refused inside the embedded window, and it uses far less RAM.
+---
 
-- **Spotify:** controls the Spotify desktop app (Microsoft Store or classic installer; Free or
-  Premium) through its Windows media session, even when another app is Windows' "current"
-  session. Title, artist, cover, progress, play/pause/next/previous/seek. Volume uses the Windows
-  volume mixer for Spotify (Spotify creates its mixer entry after it first plays). Library tracks
-  and VYBE search open `spotify:search:` in the app. Spotify's web player cannot be embedded
-  (it requires Widevine DRM, which WebView2 does not provide), so the Spotify app must be
-  running; it can stay minimized. VYBE's Discord status is skipped in this mode because Discord's
-  own Spotify integration already shows the song.
+## Features
 
-Ads (non-Premium) are detected read-only from the player's own state and kept out of
-history/favorites. Nothing is skipped or blocked.
+- **YouTube Music**: the official player runs inside VYBE. Sign in once; your account,
+  playlists and Premium work as usual.
+- **Spotify**: controls the Spotify desktop app (Free or Premium).
+- **Any app**: or control whatever Windows is currently playing (browser, YouTube Music app, …).
+- **In-game overlay**: a small always-on-top card with cover art, title, artist, progress and
+  controls. It never steals focus from your game. It can be click-through, dragged anywhere, and
+  resized or made more transparent.
+- **Global hotkeys**: control music without leaving the game. All shortcuts can be customised.
+- **Volume control**: slider, hotkeys, or the mouse wheel over the overlay.
+- **Library**: favorites, playlists and listening history, stored locally.
+- **Discord status**: shows "Listening to VYBE" with the current song (optional).
+- **Game-friendly**: no stutter while a game is focused, low CPU/RAM use, optional
+  hardware-acceleration off switch, tray mode and start with Windows.
+- **Safe**: no game injection, no DirectX/Vulkan hooks, no memory access. VYBE is a normal
+  desktop window, so it doesn't interfere with anti-cheat.
 
-## Overlay
+## Download & install
 
-A separate borderless, transparent, always-on-top tool window (`WS_EX_NOACTIVATE`,
-`WM_MOUSEACTIVATE → MA_NOACTIVATE`): clicking or dragging it never takes focus from the game,
-and it never appears in Alt-Tab or the taskbar. **No injection, no DirectX/Vulkan hooks, no game
-memory access.**
+1. Go to **[Releases](https://github.com/kacper-200/VYBE/releases/latest)** and download
+   `VYBE_x.y.z_x64-setup.exe` (installer) or `VYBE_x.y.z_x64-portable.zip` (no install).
+2. Run the installer. No administrator rights are needed.
+3. Windows may show **"Windows protected your PC"** because VYBE isn't code-signed. Click
+   **More info → Run anyway**.
 
-- Interactive mode: buttons clickable, drag anywhere to move (position saved as "custom").
-- Passive mode: click-through (`WS_EX_TRANSPARENT`), display only.
-- Size S/M/L, opacity 20–100 %, corner presets, progress bar & connection dot toggles.
-- Progress runs as one CSS animation re-keyed only on state changes (no per-frame JS).
+**Requirements:** Windows 10 or 11 (64-bit). The WebView2 runtime is included with Windows 10/11;
+the installer fetches it automatically if missing.
 
-**Limitation:** works over *windowed* and *borderless fullscreen* games. Games in **exclusive
-fullscreen** own the display and Windows does not composite other windows above them. Switch the
-game to borderless/windowed to see the overlay (hotkeys still work either way).
+**Uninstall:** *Settings → Apps → VYBE → Uninstall*. The uninstaller can also remove your
+VYBE data.
 
-## Volume
+## Getting started
 
-Slider + mute on the Player page, mouse wheel over the overlay (interactive mode), and global
-hotkeys (Ctrl+Alt+Up / Ctrl+Alt+Down, ±5). Uses YouTube Music's own player volume. VYBE remembers
-the level and re-applies it after each page load (queued tracks load a fresh page). In
-"Windows media session" mode use the app's own volume.
+Pick your music source in **Settings → Music source**:
 
-## Music stutter in games
+| Source | What you need |
+| --- | --- |
+| **YouTube Music** | Nothing else. A YouTube Music window opens on first launch; sign in there. Closing it keeps the music playing. |
+| **Spotify** | The Spotify desktop app, running (it can be minimized). |
+| **Any app** | Any player that shows up in Windows' media controls. |
 
-Symptom: audio stutters while a fullscreen game is focused and recovers when the Start menu opens.
-Cause: Chromium/WebView2 treats the hidden, game-covered player as an occluded background page:
-lower priority, Windows Efficiency mode (EcoQoS) and throttled timers. The page then can't refill
-the audio buffer in time. VYBE now:
+Turn on the overlay in **Settings → Gaming overlay** or press **Ctrl + Alt + O**.
 
-- starts WebView2 with `CalculateNativeWinOcclusion`, `IntensiveWakeUpThrottling` and
-  `UseEcoQoSForBackgroundProcess` disabled, plus `--disable-renderer-backgrounding`,
-  `--disable-backgrounding-occluded-windows` and `--disable-background-timer-throttling`;
-- turns off power throttling (EcoQoS) for its **own** WebView2 processes and keeps them at normal
-  priority (never above the game);
-- offers *Settings → Gaming performance → Hardware acceleration* (off = `--disable-gpu`, applied
-  on restart) for GPU-heavy games.
+## Default hotkeys
 
-## Discord Rich Presence
+They work while a game is focused and can be changed in **Settings → Global shortcuts**.
 
-While music plays, Discord shows "Listening to VYBE" with the song title, artist, album art, a
-progress bar and an optional "Listen on YouTube Music" button. It is cleared on pause, during
-ads and on exit. It talks to the local Discord desktop app over its IPC pipe
-(`\\.\pipe\discord-ipc-N`), with no token or login, and stays under Discord's rate limit
-(max one update per 4 s, coalesced). Settings → *Discord status* turns it on/off.
-
-Application ID `1580020914249273417` (Discord Developer Portal → application "VYBE") is set in
-`src-tauri/src/discord.rs`. Tracks without web artwork fall back to an art asset named `vybe`;
-upload `app-icon.png` under that name in the portal (Rich Presence → Art Assets).
-
-## Default shortcuts (configurable, global: work while a game is focused)
-
-| Action | Default |
+| Action | Shortcut |
 | --- | --- |
 | Play / Pause | Ctrl + Alt + Space |
-| Next track | Ctrl + Alt + Right |
-| Previous track | Ctrl + Alt + Left |
+| Next track | Ctrl + Alt + → |
+| Previous track | Ctrl + Alt + ← |
+| Volume up / down | Ctrl + Alt + ↑ / ↓ |
 | Show / hide overlay | Ctrl + Alt + O |
 
-If another app already owns a combination, VYBE shows it inline in Settings; click the shortcut
-and press a new one (Esc cancels, Backspace disables).
+If another program already uses a combination, VYBE tells you in Settings so you can pick
+another one.
 
-## Data
+## Troubleshooting
 
-Per Windows user, nothing hardcoded:
+**I can't see the overlay in my game.**
+The overlay works in **windowed** and **borderless fullscreen** modes. In *exclusive fullscreen*,
+Windows draws the game above every other window. Switch the game to borderless; hotkeys keep
+working either way.
 
-- `%APPDATA%\pl.veltrona.vybe\vybe.db`: settings, favorites, playlists, history (track
-  references only).
-- `%LOCALAPPDATA%\pl.veltrona.vybe\EBWebView`: the YouTube Music browser profile (sign-in
-  cookies).
+**Music stutters while gaming.**
+VYBE keeps its player running at full speed in the background. If you still hear stutter in a
+very GPU-heavy game, turn off **Settings → Gaming performance → Hardware acceleration** and
+restart VYBE.
 
-## Development
+**Spotify volume control doesn't appear.**
+Windows creates Spotify's volume control after Spotify has played something. Press play once.
 
-Developer-only requirements: Node 20+, Rust (stable, MSVC), Visual Studio Build Tools with the
-C++ workload, WebView2 (preinstalled on Windows 10/11).
+**YouTube Music asks "Are you still listening?"**
+VYBE shows a *Continue* button in the player when that happens.
+
+## Privacy
+
+- VYBE never downloads, records or redistributes audio. Playback is done by YouTube Music or
+  Spotify themselves.
+- Your settings, favorites, playlists and history are stored only on your PC
+  (`%APPDATA%\pl.veltrona.vybe`). Nothing is sent anywhere.
+- The YouTube Music sign-in lives in VYBE's own browser profile (`%LOCALAPPDATA%\pl.veltrona.vybe`).
+- Discord status is optional and only talks to the Discord app on your PC.
+
+---
+
+## Building from source
+
+Requirements: Node.js 20+, Rust (stable, MSVC toolchain) and Visual Studio Build Tools with
+the C++ workload.
 
 ```powershell
 npm install
 npm run tauri dev                # run in development
-npm run tauri build              # production build + installer
+npm run tauri build              # production build + NSIS installer
 cd src-tauri; cargo test --lib   # backend unit tests
 ```
 
-Outputs:
+The installer is written to `src-tauri\target\release\bundle\nsis\`, and the standalone exe to
+`src-tauri\target\release\VYBE.exe`.
 
-- Installer: `src-tauri\target\release\bundle\nsis\VYBE_1.0.0_x64-setup.exe`
-- Portable exe: `src-tauri\target\release\VYBE.exe`
-- Ready-to-share copies: `release\`
+### How it works
 
-`scripts\make-icon.ps1` regenerates the icon (`npx tauri icon app-icon.png`);
-`scripts\wintest.ps1` is the Win32 harness used for integration testing (window styles,
-synthetic hotkeys, clicks, captures).
+Built with **Tauri 2** (Rust), **React + TypeScript** and **SQLite**.
 
-## Distributing to friends
-
-Send `release\VYBE_1.0.0_x64-setup.exe`. It installs per-user (no admin) to
-`%LOCALAPPDATA%\VYBE`, adds a Start-menu shortcut and an entry in *Settings → Apps*. Uninstalling
-removes the program; the uninstaller has an option to also delete user data. If WebView2 is
-missing (very old Windows 10), the installer downloads it from Microsoft.
-
-The build is **not code-signed**, so SmartScreen shows "Windows protected your PC" →
-*More info → Run anyway*. A code-signing certificate removes that.
-
-`release\VYBE_1.0.0_x64-portable.zip` contains a single `VYBE.exe` that runs without installing
-(needs the WebView2 runtime, which Windows 10/11 already have). Its data lives in the same
-per-user folders as the installed version.
-
-## Project layout
+- **YouTube Music:** the official `music.youtube.com` player runs in a WebView2 window. A small
+  read-only bridge script reads the page's Media Session metadata and `<video>` state and
+  triggers the page's own media-key handlers. The page can call exactly one VYBE command
+  (`ytm_report`); this is enforced by a Tauri capability scoped to `https://music.youtube.com/*`.
+  Ads are detected from the player's own state and kept out of history; nothing is skipped or
+  blocked.
+- **Spotify / any app:** Windows *Global System Media Transport Controls* (GSMTC), event-driven.
+  Spotify volume uses the Windows audio mixer (WASAPI audio sessions). Spotify's web player
+  can't be embedded because it needs Widevine DRM, which WebView2 doesn't provide.
+- **Overlay:** a separate transparent, always-on-top tool window. It uses `WS_EX_NOACTIVATE`,
+  and `WM_MOUSEACTIVATE` returns `MA_NOACTIVATE`, so clicks never activate it. Passive mode uses
+  `WS_EX_TRANSPARENT` (click-through).
+- **No stutter while gaming:** WebView2 runs without occlusion/background throttling
+  (`CalculateNativeWinOcclusion`, `IntensiveWakeUpThrottling` and
+  `UseEcoQoSForBackgroundProcess` disabled; `--disable-renderer-backgrounding`,
+  `--disable-backgrounding-occluded-windows`, `--disable-background-timer-throttling`). VYBE
+  also turns off EcoQoS for its own WebView2 processes and keeps them at normal priority, never
+  above the game.
+- **Discord:** Rich Presence over the local Discord IPC pipe, rate-limited. The application ID
+  is in `src-tauri/src/discord.rs`.
 
 ```
-src/                     React UI (strict TS)
+src/                     React UI
   App.tsx, pages/        main window: Player, Library, Settings
   overlay.tsx            overlay window
-  lib/api.ts, hooks.ts   typed IPC + event hooks (push-based, no polling)
+  lib/                   typed IPC + event hooks
 src-tauri/src/
-  lib.rs                 app setup, state, window events
-  commands.rs            IPC commands
-  settings.rs, db.rs     settings model, SQLite storage (+ tests)
-  player/mod.rs          shared player state, local queue, dispatch
-  player/ytm.rs          embedded YouTube Music window + bridge
-  player/ytm_inject.js   read-only bridge script
-  player/gsmtc.rs        Windows media session (WinRT)
-  overlay.rs             overlay window + Win32 no-activate handling
-  shortcuts.rs           global hotkeys + conflict reporting
-  tray.rs                tray icon/menu
-src-tauri/capabilities/  per-window permissions (main / overlay / remote YTM page)
+  lib.rs, commands.rs    app setup, IPC commands
+  settings.rs, db.rs     settings model, SQLite storage
+  player/                player state, YouTube Music bridge, GSMTC, app volume
+  overlay.rs             overlay window (Win32 no-activate handling)
+  shortcuts.rs, tray.rs  global hotkeys, tray menu
+  discord.rs             Discord Rich Presence
+  win_perf.rs            keeps WebView2 un-throttled during games
+src-tauri/capabilities/  per-window permissions
 ```
+
+---
+
+<sub>VYBE is an independent project and is not affiliated with, endorsed by, or sponsored by
+YouTube, Google, Spotify or Discord. All trademarks belong to their respective owners.</sub>
