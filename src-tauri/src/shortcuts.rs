@@ -54,7 +54,98 @@ pub fn parse(accel: &str) -> Result<Shortcut, String> {
     if s.mods.is_empty() {
         return Err("Add at least one modifier (Ctrl, Alt, Shift or Win) so games keep their keys".into());
     }
+    #[cfg(windows)]
+    if let Some(text) = altgr::typed_text(&s) {
+        let what = if text.is_empty() {
+            "an accent (dead key)".to_string()
+        } else {
+            format!("“{text}”")
+        };
+        return Err(format!(
+            "{accel} types {what} on your keyboard (AltGr = Ctrl+Alt), so it would block typing. Pick another shortcut."
+        ));
+    }
     Ok(s)
+}
+
+/// On layouts with AltGr (Polish, German, Czech, …) Windows treats
+/// Ctrl+Alt+key exactly like AltGr+key, so a global hotkey there would
+/// swallow characters such as "ó" (AltGr+O). Ask the active keyboard layout
+/// what Ctrl+Alt(+Shift)+key would type.
+#[cfg(windows)]
+mod altgr {
+    use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetKeyboardLayout, MapVirtualKeyExW, ToUnicodeEx, MAPVK_VK_TO_VSC,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+
+    fn vk(code: Code) -> Option<u32> {
+        use Code::*;
+        let letters = [
+            KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyG, KeyH, KeyI, KeyJ, KeyK, KeyL, KeyM, KeyN, KeyO,
+            KeyP, KeyQ, KeyR, KeyS, KeyT, KeyU, KeyV, KeyW, KeyX, KeyY, KeyZ,
+        ];
+        if let Some(i) = letters.iter().position(|c| *c == code) {
+            return Some(0x41 + i as u32);
+        }
+        let digits = [Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9];
+        if let Some(i) = digits.iter().position(|c| *c == code) {
+            return Some(0x30 + i as u32);
+        }
+        Some(match code {
+            Semicolon => 0xBA,
+            Equal => 0xBB,
+            Comma => 0xBC,
+            Minus => 0xBD,
+            Period => 0xBE,
+            Slash => 0xBF,
+            Backquote => 0xC0,
+            BracketLeft => 0xDB,
+            Backslash => 0xDC,
+            BracketRight => 0xDD,
+            Quote => 0xDE,
+            IntlBackslash => 0xE2,
+            // Arrows, F-keys, Space, … never produce text with AltGr.
+            _ => return None,
+        })
+    }
+
+    /// `Some(text)` if the combination types text (empty string = dead key).
+    pub fn typed_text(s: &Shortcut) -> Option<String> {
+        if !(s.mods.contains(Modifiers::CONTROL) && s.mods.contains(Modifiers::ALT))
+            || s.mods.contains(Modifiers::SUPER)
+        {
+            return None;
+        }
+        let vk = vk(s.key)?;
+        let mut state = [0u8; 256];
+        state[0x11] = 0x80; // VK_CONTROL
+        state[0x12] = 0x80; // VK_MENU
+        state[0xA2] = 0x80; // VK_LCONTROL
+        state[0xA5] = 0x80; // VK_RMENU (AltGr)
+        if s.mods.contains(Modifiers::SHIFT) {
+            state[0x10] = 0x80; // VK_SHIFT
+            state[0xA0] = 0x80; // VK_LSHIFT
+        }
+        // SAFETY: read-only queries of the active keyboard layout.
+        unsafe {
+            let tid = GetWindowThreadProcessId(GetForegroundWindow(), None);
+            let hkl = GetKeyboardLayout(tid);
+            let scan = MapVirtualKeyExW(vk, MAPVK_VK_TO_VSC, Some(hkl));
+            let mut buf = [0u16; 8];
+            // Flag 0x4: don't modify the keyboard state (no dead-key side effects).
+            let n = ToUnicodeEx(vk, scan, &state, &mut buf, 0x4, Some(hkl));
+            if n > 0 {
+                let t = String::from_utf16_lossy(&buf[..n as usize]);
+                (!t.chars().all(char::is_control)).then_some(t)
+            } else if n < 0 {
+                Some(String::new())
+            } else {
+                None
+            }
+        }
+    }
 }
 
 /// (Re-)register all shortcuts. Returns per-action error messages.
@@ -144,6 +235,17 @@ mod tests {
             assert!(parse(a).is_ok(), "{a}");
         }
         assert_ne!(parse("Ctrl+Alt+Right").unwrap().id(), parse("Ctrl+Alt+Left").unwrap().id());
+    }
+
+    /// Uses the keyboard layout of this machine: on Polish (programmer)
+    /// Ctrl+Alt+O = AltGr+O = "ó" must be rejected; arrows never type text.
+    #[test]
+    #[cfg(windows)]
+    fn altgr_conflicts_detected_on_this_layout() {
+        let o = super::altgr::typed_text(&"Ctrl+Alt+O".parse().unwrap());
+        println!("Ctrl+Alt+O types: {o:?}");
+        assert_eq!(super::altgr::typed_text(&"Ctrl+Alt+Right".parse().unwrap()), None);
+        assert_eq!(super::altgr::typed_text(&"Ctrl+Shift+O".parse().unwrap()), None);
     }
 
     #[test]

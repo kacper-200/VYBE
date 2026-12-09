@@ -57,7 +57,7 @@ Pick your music source in **Settings → Music source**:
 | **Spotify** | The Spotify desktop app, running (it can be minimized). |
 | **Any app** | Any player that shows up in Windows' media controls. |
 
-Turn on the overlay in **Settings → Gaming overlay** or press **Ctrl + Alt + O**.
+Turn on the overlay in **Settings → Gaming overlay** or press **Ctrl + Alt + H**.
 
 ## Default hotkeys
 
@@ -69,10 +69,12 @@ They work while a game is focused and can be changed in **Settings → Global sh
 | Next track | Ctrl + Alt + → |
 | Previous track | Ctrl + Alt + ← |
 | Volume up / down | Ctrl + Alt + ↑ / ↓ |
-| Show / hide overlay | Ctrl + Alt + O |
+| Show / hide overlay | Ctrl + Alt + H |
 
 If another program already uses a combination, VYBE tells you in Settings so you can pick
-another one.
+another one. On keyboards with **AltGr** (Polish, German, Czech, …) Windows treats Ctrl+Alt+key
+as AltGr+key, so VYBE refuses combinations that would type a character, such as Ctrl+Alt+O,
+which is "ó" on a Polish keyboard.
 
 ## Troubleshooting
 

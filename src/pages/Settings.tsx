@@ -325,7 +325,7 @@ export function SettingsPage({
                   playPause: "Ctrl+Alt+Space",
                   next: "Ctrl+Alt+Right",
                   previous: "Ctrl+Alt+Left",
-                  toggleOverlay: "Ctrl+Alt+O",
+                  toggleOverlay: "Ctrl+Alt+H",
                   volumeUp: "Ctrl+Alt+Up",
                   volumeDown: "Ctrl+Alt+Down",
                 },

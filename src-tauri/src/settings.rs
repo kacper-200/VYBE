@@ -100,7 +100,8 @@ impl Default for Shortcuts {
             play_pause: "Ctrl+Alt+Space".into(),
             next: "Ctrl+Alt+Right".into(),
             previous: "Ctrl+Alt+Left".into(),
-            toggle_overlay: "Ctrl+Alt+O".into(),
+            // Not Ctrl+Alt+O: that is AltGr+O ("ó") on Polish keyboards.
+            toggle_overlay: "Ctrl+Alt+H".into(),
             volume_up: "Ctrl+Alt+Up".into(),
             volume_down: "Ctrl+Alt+Down".into(),
         }
@@ -153,6 +154,10 @@ pub struct Settings {
     pub hardware_acceleration: bool,
     /// Last player volume (0–100), re-applied on every player page load.
     pub volume: Option<f64>,
+    /// Bumped when default shortcuts change, to migrate older installs once.
+    /// Missing in old settings files => 0 (field-level default).
+    #[serde(default)]
+    pub shortcuts_version: u32,
     pub onboarded: bool,
 }
 
@@ -171,6 +176,7 @@ impl Default for Settings {
             discord: DiscordSettings::default(),
             hardware_acceleration: true,
             volume: None,
+            shortcuts_version: 1,
             onboarded: false,
         }
     }
@@ -179,6 +185,13 @@ impl Default for Settings {
 impl Settings {
     /// Clamp/repair values coming from the UI or an older settings file.
     pub fn sanitize(mut self) -> Self {
+        if self.shortcuts_version < 1 {
+            // 1.0.0 shipped Ctrl+Alt+O, which blocks typing "ó" (AltGr+O).
+            if self.shortcuts.toggle_overlay == "Ctrl+Alt+O" {
+                self.shortcuts.toggle_overlay = "Ctrl+Alt+H".into();
+            }
+            self.shortcuts_version = 1;
+        }
         if !self.overlay.opacity.is_finite() {
             self.overlay.opacity = 0.92;
         }

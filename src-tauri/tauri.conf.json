@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "VYBE",
   "mainBinaryName": "VYBE",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "identifier": "pl.veltrona.vybe",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -28,9 +28,9 @@
       "nsis"
     ],
     "publisher": "Veltrona",
-    "copyright": "© 2026 Veltrona",
+    "copyright": "Â© 2026 Veltrona",
     "category": "Music",
-    "shortDescription": "VYBE — YouTube Music companion with gaming overlay",
+    "shortDescription": "VYBE â€” YouTube Music companion with gaming overlay",
     "longDescription": "VYBE is a compact Windows player for YouTube Music with a lightweight in-game overlay, global hotkeys and a local library.",
     "icon": [
       "icons/32x32.png",

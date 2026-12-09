@@ -506,6 +506,19 @@ mod tests {
     }
 
     #[test]
+    fn migrates_old_overlay_shortcut() {
+        // A 1.0.0 settings file: no shortcutsVersion, old default Ctrl+Alt+O.
+        let old = r#"{"shortcuts":{"toggleOverlay":"Ctrl+Alt+O"}}"#;
+        let s: Settings = serde_json::from_str::<Settings>(old).unwrap().sanitize();
+        assert_eq!(s.shortcuts.toggle_overlay, "Ctrl+Alt+H");
+        assert_eq!(s.shortcuts_version, 1);
+        // A deliberate choice made after migration is kept.
+        let mut s2 = s.clone();
+        s2.shortcuts.toggle_overlay = "Ctrl+Alt+O".into();
+        assert_eq!(s2.sanitize().shortcuts.toggle_overlay, "Ctrl+Alt+O");
+    }
+
+    #[test]
     fn settings_sanitize() {
         let mut s = Settings::default();
         s.overlay.opacity = 5.0;

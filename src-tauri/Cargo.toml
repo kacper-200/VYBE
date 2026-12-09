@@ -1,6 +1,6 @@
-﻿[package]
+[package]
 name = "vybe"
-version = "1.0.0"
+version = "1.0.1"
 description = "VYBE - gaming music companion for YouTube Music"
 authors = ["Veltrona"]
 edition = "2024"
