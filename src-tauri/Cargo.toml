@@ -3,6 +3,7 @@ name = "vybe"
 version = "1.0.1"
 description = "VYBE - gaming music companion for YouTube Music"
 authors = ["Veltrona"]
+license = "MIT"
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

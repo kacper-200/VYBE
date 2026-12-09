@@ -161,6 +161,10 @@ src-tauri/src/
 src-tauri/capabilities/  per-window permissions
 ```
 
+## License
+
+[MIT](LICENSE) © 2026 Veltrona
+
 ---
 
 <sub>VYBE is an independent project and is not affiliated with, endorsed by, or sponsored by
