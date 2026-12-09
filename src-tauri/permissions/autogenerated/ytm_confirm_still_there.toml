@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytm-confirm-still-there"
+description = "Enables the ytm_confirm_still_there command without any pre-configured scope."
+commands.allow = ["ytm_confirm_still_there"]
+
+[[permission]]
+identifier = "deny-ytm-confirm-still-there"
+description = "Denies the ytm_confirm_still_there command without any pre-configured scope."
+commands.deny = ["ytm_confirm_still_there"]

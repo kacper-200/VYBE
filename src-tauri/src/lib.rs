@@ -1,0 +1,371 @@
+//! VYBE — a compact Windows music companion for YouTube Music with an
+//! optional gaming overlay.
+
+mod commands;
+mod db;
+mod discord;
+mod error;
+mod overlay;
+mod player;
+mod settings;
+mod shortcuts;
+mod tray;
+#[cfg(windows)]
+mod win_perf;
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+
+use db::Db;
+use error::{AppResult, LockExt};
+use player::{PlayerState, Queue};
+use settings::Settings;
+
+static BROWSER_ARGS: OnceLock<String> = OnceLock::new();
+
+/// Every WebView in VYBE shares one WebView2 environment, so they must all
+/// use identical browser arguments, fixed at startup:
+/// - Tauri's defaults + media autoplay (a track VYBE starts plays at once);
+/// - no background/occlusion throttling: a fullscreen game covers the hidden
+///   YouTube Music window, and Chromium would otherwise deprioritise it
+///   (lower priority, Efficiency mode, throttled timers) until it starves the
+///   audio buffer — heard as stutter that stops when Start is opened;
+/// - optionally no GPU, so the player never competes with the game's GPU.
+pub fn browser_args() -> &'static str {
+    BROWSER_ARGS.get_or_init(|| build_browser_args(true))
+}
+
+fn build_browser_args(hardware_acceleration: bool) -> String {
+    let mut a = String::from(
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion,IntensiveWakeUpThrottling,UseEcoQoSForBackgroundProcess --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows",
+    );
+    if !hardware_acceleration {
+        a.push_str(" --disable-gpu --disable-gpu-compositing");
+    }
+    a
+}
+
+pub const EVT_SETTINGS: &str = "vybe://settings";
+
+pub struct AppState {
+    pub db: Mutex<Db>,
+    pub settings: Mutex<Settings>,
+    pub player: Mutex<PlayerState>,
+    pub queue: Mutex<Option<Queue>>,
+    #[cfg(windows)]
+    pub gsmtc: Mutex<Option<player::gsmtc::GsmtcHandle>>,
+    pub shortcut_map: Mutex<HashMap<u32, shortcuts::HotAction>>,
+    pub shortcut_errors: Mutex<BTreeMap<String, String>>,
+    pub overlay_expected: Mutex<Option<(i32, i32)>>,
+    pub discord: Mutex<Option<discord::DiscordHandle>>,
+    pub save_gen: AtomicU64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsPayload {
+    pub settings: Settings,
+    pub shortcut_errors: BTreeMap<String, String>,
+    pub warnings: Vec<String>,
+    pub version: String,
+}
+
+pub fn settings_payload(app: &AppHandle) -> SettingsPayload {
+    let state = app.state::<AppState>();
+    SettingsPayload {
+        settings: state.settings.lock_safe().clone(),
+        shortcut_errors: state.shortcut_errors.lock_safe().clone(),
+        warnings: vec![],
+        version: app.package_info().version.to_string(),
+    }
+}
+
+fn broadcast_settings(app: &AppHandle, payload: &SettingsPayload) {
+    let _ = app.emit_to("main", EVT_SETTINGS, payload);
+    let _ = app.emit_to(overlay::LABEL, EVT_SETTINGS, payload);
+}
+
+pub fn save_now_pub(app: &AppHandle) {
+    save_now(app);
+}
+
+fn save_now(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let s = state.settings.lock_safe().clone();
+    if let Err(e) = state.db.lock_safe().save_settings(&s) {
+        eprintln!("[vybe] saving settings failed: {e}");
+    }
+}
+
+/// Mutate settings in place, persist and broadcast (no side effects applied).
+pub fn mutate_settings(app: &AppHandle, f: impl FnOnce(&mut Settings)) -> AppResult<()> {
+    {
+        let state = app.state::<AppState>();
+        let mut s = state.settings.lock_safe();
+        let mut next = s.clone();
+        f(&mut next);
+        *s = next.sanitize();
+    }
+    save_now(app);
+    broadcast_settings(app, &settings_payload(app));
+    Ok(())
+}
+
+/// Debounced save for high-frequency changes (dragging the overlay).
+pub fn schedule_save(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let ticket = state.save_gen.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(700));
+        if app.state::<AppState>().save_gen.load(Ordering::SeqCst) == ticket {
+            save_now(&app);
+            broadcast_settings(&app, &settings_payload(&app));
+        }
+    });
+}
+
+/// Replace all settings from the UI and apply every side effect.
+pub fn apply_settings(app: &AppHandle, incoming: Settings) -> AppResult<SettingsPayload> {
+    let state = app.state::<AppState>();
+    let mut new = incoming.sanitize();
+    let old = state.settings.lock_safe().clone();
+    let mut warnings = Vec::new();
+
+    if old.start_with_windows != new.start_with_windows {
+        let al = app.autolaunch();
+        let res = if new.start_with_windows { al.enable() } else { al.disable() };
+        if let Err(e) = res {
+            warnings.push(format!("Could not change \"Start with Windows\": {e}"));
+            new.start_with_windows = old.start_with_windows;
+        }
+    }
+    *state.settings.lock_safe() = new.clone();
+    save_now(app);
+
+    if old.always_on_top != new.always_on_top
+        && let Some(w) = app.get_webview_window("main") {
+            let _ = w.set_always_on_top(new.always_on_top);
+        }
+    if old.shortcuts != new.shortcuts {
+        shortcuts::apply(app, &new.shortcuts);
+    }
+    if old.source != new.source {
+        player::activate_source(app, new.source);
+    }
+    if old.discord != new.discord {
+        discord::sync(app, &player::snapshot(app));
+    }
+    if old.overlay != new.overlay
+        && let Err(e) = overlay::apply(app) {
+            warnings.push(format!("Overlay: {e}"));
+        }
+    let mut payload = settings_payload(app);
+    broadcast_settings(app, &payload);
+    payload.warnings = warnings;
+    Ok(payload)
+}
+
+pub fn show_main(app: &AppHandle, page: Option<&str>) -> AppResult<()> {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        w.show()?;
+        w.set_focus()?;
+        if let Some(p) = page {
+            let _ = app.emit_to("main", "vybe://navigate", p);
+        }
+    }
+    Ok(())
+}
+
+pub fn quit(app: &AppHandle) {
+    save_now(app);
+    if let Some(d) = app.state::<AppState>().discord.lock_safe().as_ref() {
+        d.stop();
+    }
+    #[cfg(windows)]
+    {
+        let handle = app.state::<AppState>().gsmtc.lock_safe().take();
+        if let Some(h) = handle {
+            h.stop();
+        }
+    }
+    app.exit(0);
+}
+
+fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let handle = app.handle().clone();
+    // %APPDATA%\pl.veltrona.vybe — per Windows user, never a hardcoded path.
+    let dir = app.path().app_data_dir()?;
+    std::fs::create_dir_all(&dir)?;
+    let db = Db::open(&dir.join("vybe.db"))?;
+    let mut settings = db.load_settings();
+    let _ = BROWSER_ARGS.set(build_browser_args(settings.hardware_acceleration));
+    // Created here (not in tauri.conf.json) so it gets the same runtime
+    // browser arguments as the other windows.
+    tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
+        .title("VYBE")
+        .inner_size(420.0, 680.0)
+        .min_inner_size(360.0, 520.0)
+        .resizable(true)
+        .decorations(false)
+        .visible(false)
+        .center()
+        .background_color(tauri::window::Color(11, 11, 14, 255))
+        .browser_accelerator_keys(false)
+        .zoom_hotkeys_enabled(false)
+        .additional_browser_args(browser_args())
+        .build()?;
+
+    // Keep the "Start with Windows" toggle truthful (registry may have changed).
+    if let Ok(enabled) = handle.autolaunch().is_enabled() {
+        settings.start_with_windows = enabled;
+    }
+
+    app.manage(AppState {
+        db: Mutex::new(db),
+        settings: Mutex::new(settings.clone()),
+        player: Mutex::new(PlayerState::new(settings.source)),
+        queue: Mutex::new(None),
+        #[cfg(windows)]
+        gsmtc: Mutex::new(None),
+        shortcut_map: Mutex::new(HashMap::new()),
+        shortcut_errors: Mutex::new(BTreeMap::new()),
+        overlay_expected: Mutex::new(None),
+        discord: Mutex::new(Some(discord::start())),
+        save_gen: AtomicU64::new(0),
+    });
+
+    tray::build(&handle)?;
+    for (k, e) in shortcuts::apply(&handle, &settings.shortcuts) {
+        eprintln!("[vybe] shortcut {k}: {e}");
+    }
+
+    if let Some(main) = handle.get_webview_window("main") {
+        let _ = main.set_always_on_top(settings.always_on_top);
+        if !settings.start_minimized {
+            main.show()?;
+            let _ = main.set_focus();
+        }
+    }
+
+    player::activate_source(&handle, settings.source);
+    if let Err(e) = overlay::apply(&handle) {
+        eprintln!("[vybe] overlay: {e}");
+    }
+    // First run: show the YouTube Music window so the user can sign in.
+    if !settings.onboarded && settings.source == settings::Source::Embedded {
+        let _ = player::ytm::ensure_window(&handle, true);
+        let _ = mutate_settings(&handle, |s| s.onboarded = true);
+    }
+    Ok(())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let app = tauri::Builder::default()
+        // Must be first: a second launch just focuses the running instance.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            let _ = show_main(app, None);
+        }))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(shortcuts::handle)
+                .build(),
+        )
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec!["--autostart"]),
+        ))
+        .plugin(tauri_plugin_opener::init())
+        .setup(setup)
+        .on_window_event(|window, event| {
+            let app = window.app_handle();
+            match (window.label(), event) {
+                ("main", WindowEvent::CloseRequested { api, .. }) => {
+                    api.prevent_close();
+                    let to_tray = app.state::<AppState>().settings.lock_safe().minimize_to_tray;
+                    if to_tray {
+                        let _ = window.hide();
+                    } else {
+                        quit(app);
+                    }
+                }
+                (player::ytm::LABEL, WindowEvent::CloseRequested { api, .. }) => {
+                    // Closing the player window keeps the music session alive.
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+                (overlay::LABEL, WindowEvent::Moved(pos)) => overlay::on_moved(app, *pos),
+                _ => {}
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_bootstrap,
+            commands::update_settings,
+            commands::validate_shortcut,
+            commands::player_command,
+            commands::toggle_favorite,
+            commands::play_track,
+            commands::play_playlist,
+            commands::play_favorites,
+            commands::clear_queue,
+            commands::ytm_show,
+            commands::ytm_search,
+            commands::ytm_reload,
+            commands::ytm_confirm_still_there,
+            commands::ytm_report,
+            commands::overlay_toggle,
+            commands::overlay_set_visible,
+            commands::overlay_set_position,
+            commands::overlay_move,
+            commands::list_favorites,
+            commands::set_track_favorite,
+            commands::remove_favorite,
+            commands::list_playlists,
+            commands::create_playlist,
+            commands::rename_playlist,
+            commands::delete_playlist,
+            commands::get_playlist_tracks,
+            commands::add_to_playlist,
+            commands::add_current_to_playlist,
+            commands::remove_from_playlist,
+            commands::move_playlist_entry,
+            commands::list_history,
+            commands::clear_history,
+            commands::main_minimize,
+            commands::quit_app,
+            commands::restart_app,
+            commands::open_spotify,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building VYBE");
+
+    app.run(|_app, event| {
+        // Keep running in the tray when windows are closed; only an explicit
+        // exit (tray menu / quit) ends the process.
+        if let RunEvent::ExitRequested { code: None, api, .. } = event {
+            api.prevent_exit();
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn browser_args_disable_throttling_and_optionally_gpu() {
+        let on = super::build_browser_args(true);
+        assert!(on.contains("--disable-renderer-backgrounding"));
+        assert!(on.contains("--disable-backgrounding-occluded-windows"));
+        assert!(on.contains("CalculateNativeWinOcclusion"));
+        assert!(!on.contains("--disable-gpu"));
+        let off = super::build_browser_args(false);
+        assert!(off.contains("--disable-gpu"));
+    }
+}

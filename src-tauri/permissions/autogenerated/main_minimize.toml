@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-main-minimize"
+description = "Enables the main_minimize command without any pre-configured scope."
+commands.allow = ["main_minimize"]
+
+[[permission]]
+identifier = "deny-main-minimize"
+description = "Denies the main_minimize command without any pre-configured scope."
+commands.deny = ["main_minimize"]

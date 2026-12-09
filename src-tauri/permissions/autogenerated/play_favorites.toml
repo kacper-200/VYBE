@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-play-favorites"
+description = "Enables the play_favorites command without any pre-configured scope."
+commands.allow = ["play_favorites"]
+
+[[permission]]
+identifier = "deny-play-favorites"
+description = "Denies the play_favorites command without any pre-configured scope."
+commands.deny = ["play_favorites"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytm-show"
+description = "Enables the ytm_show command without any pre-configured scope."
+commands.allow = ["ytm_show"]
+
+[[permission]]
+identifier = "deny-ytm-show"
+description = "Denies the ytm_show command without any pre-configured scope."
+commands.deny = ["ytm_show"]

@@ -1,0 +1,200 @@
+//! Persistent user settings. Stored as one JSON document in the local SQLite
+//! database so that every field can evolve with `#[serde(default)]`.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+    /// Official music.youtube.com running inside VYBE's own player window.
+    Embedded,
+    /// Whatever app Windows reports as the current media session (GSMTC).
+    System,
+    /// The Spotify desktop app, via its Windows media session.
+    Spotify,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum OverlayPosition {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+    Custom,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OverlaySize {
+    Compact,
+    Normal,
+    Large,
+}
+
+impl OverlaySize {
+    /// Logical window size in CSS pixels.
+    pub fn dimensions(self) -> (f64, f64) {
+        match self {
+            OverlaySize::Compact => (290.0, 68.0),
+            OverlaySize::Normal => (350.0, 84.0),
+            OverlaySize::Large => (430.0, 104.0),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OverlayMode {
+    Interactive,
+    Passive,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct OverlaySettings {
+    pub enabled: bool,
+    pub visible: bool,
+    pub opacity: f64,
+    pub position: OverlayPosition,
+    /// Physical screen coordinates used when `position == Custom`.
+    pub x: Option<i32>,
+    pub y: Option<i32>,
+    pub size: OverlaySize,
+    pub mode: OverlayMode,
+    pub show_connection: bool,
+    pub show_progress: bool,
+}
+
+impl Default for OverlaySettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            visible: true,
+            opacity: 0.92,
+            position: OverlayPosition::TopRight,
+            x: None,
+            y: None,
+            size: OverlaySize::Normal,
+            mode: OverlayMode::Interactive,
+            show_connection: true,
+            show_progress: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Shortcuts {
+    pub play_pause: String,
+    pub next: String,
+    pub previous: String,
+    pub toggle_overlay: String,
+    pub volume_up: String,
+    pub volume_down: String,
+}
+
+impl Default for Shortcuts {
+    fn default() -> Self {
+        Self {
+            play_pause: "Ctrl+Alt+Space".into(),
+            next: "Ctrl+Alt+Right".into(),
+            previous: "Ctrl+Alt+Left".into(),
+            toggle_overlay: "Ctrl+Alt+O".into(),
+            volume_up: "Ctrl+Alt+Up".into(),
+            volume_down: "Ctrl+Alt+Down".into(),
+        }
+    }
+}
+
+impl Shortcuts {
+    pub fn entries(&self) -> [(&'static str, &str); 6] {
+        [
+            ("playPause", self.play_pause.as_str()),
+            ("next", self.next.as_str()),
+            ("previous", self.previous.as_str()),
+            ("toggleOverlay", self.toggle_overlay.as_str()),
+            ("volumeUp", self.volume_up.as_str()),
+            ("volumeDown", self.volume_down.as_str()),
+        ]
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DiscordSettings {
+    /// Show "Listening to VYBE" with the current song on the Discord profile.
+    pub enabled: bool,
+    /// Add a "Listen on YouTube Music" button to the presence.
+    pub show_button: bool,
+}
+
+impl Default for DiscordSettings {
+    fn default() -> Self {
+        Self { enabled: true, show_button: true }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Settings {
+    pub start_with_windows: bool,
+    pub minimize_to_tray: bool,
+    pub start_minimized: bool,
+    pub always_on_top: bool,
+    pub source: Source,
+    pub theme: String,
+    pub accent: String,
+    pub overlay: OverlaySettings,
+    pub shortcuts: Shortcuts,
+    pub discord: DiscordSettings,
+    /// GPU acceleration for VYBE's WebViews (applied on restart). Turning it
+    /// off avoids GPU contention with games at the cost of some CPU.
+    pub hardware_acceleration: bool,
+    /// Last player volume (0–100), re-applied on every player page load.
+    pub volume: Option<f64>,
+    pub onboarded: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            start_with_windows: false,
+            minimize_to_tray: true,
+            start_minimized: false,
+            always_on_top: false,
+            source: Source::Embedded,
+            theme: "graphite".into(),
+            accent: "violet".into(),
+            overlay: OverlaySettings::default(),
+            shortcuts: Shortcuts::default(),
+            discord: DiscordSettings::default(),
+            hardware_acceleration: true,
+            volume: None,
+            onboarded: false,
+        }
+    }
+}
+
+impl Settings {
+    /// Clamp/repair values coming from the UI or an older settings file.
+    pub fn sanitize(mut self) -> Self {
+        if !self.overlay.opacity.is_finite() {
+            self.overlay.opacity = 0.92;
+        }
+        self.overlay.opacity = self.overlay.opacity.clamp(0.2, 1.0);
+        self.volume = self.volume.filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 100.0));
+        if !["graphite", "oled"].contains(&self.theme.as_str()) {
+            self.theme = "graphite".into();
+        }
+        if !["violet", "blue", "rose", "emerald", "amber"].contains(&self.accent.as_str()) {
+            self.accent = "violet".into();
+        }
+        if self.overlay.position == OverlayPosition::Custom
+            && (self.overlay.x.is_none() || self.overlay.y.is_none())
+        {
+            self.overlay.position = OverlayPosition::TopRight;
+        }
+        self
+    }
+}
