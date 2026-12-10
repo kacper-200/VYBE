@@ -14,6 +14,7 @@ use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSessionManager as Manager_,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
 };
+use windows::Media::MediaPlaybackAutoRepeatMode;
 use windows::Storage::Streams::{DataReader, IRandomAccessStreamReference};
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
 
@@ -256,6 +257,7 @@ impl Worker {
                 p.can_control = false;
                 p.app_name = self.target.display_name.clone();
                 p.volume = None;
+                p.repeat = None;
                 p.position = 0.0;
                 p.duration = None;
             });
@@ -289,6 +291,19 @@ impl Worker {
             .as_ref()
             .and_then(|i| i.PlaybackStatus().ok())
             .is_some_and(|s| s == Status::Playing);
+        // Only offer repeat if the app says it supports changing it.
+        let repeat = info.as_ref().and_then(|i| {
+            let enabled = i.Controls().and_then(|c| c.IsRepeatEnabled()).unwrap_or(false);
+            if !enabled {
+                return None;
+            }
+            let mode = i.AutoRepeatMode().and_then(|r| r.Value()).ok();
+            Some(match mode {
+                Some(MediaPlaybackAutoRepeatMode::Track) => super::RepeatMode::One,
+                Some(MediaPlaybackAutoRepeatMode::List) => super::RepeatMode::All,
+                _ => super::RepeatMode::Off,
+            })
+        });
 
         let (position, duration) = match session.GetTimelineProperties() {
             Ok(t) => {
@@ -349,6 +364,7 @@ impl Worker {
             p.can_control = true;
             p.app_name = Some(name);
             p.volume = vol.map(|v| v.0);
+            p.repeat = repeat;
             p.muted = vol.is_some_and(|v| v.1);
             p.track = track;
             p.playing = playing;
@@ -375,6 +391,13 @@ impl Worker {
                 s.TryChangePlaybackPositionAsync(start + (sec * 1e7) as i64)
                     .and_then(|o| o.join())
             }
+            Action::SetRepeat(m) => s.TryChangeAutoRepeatModeAsync(match m {
+                super::RepeatMode::Off => MediaPlaybackAutoRepeatMode::None,
+                super::RepeatMode::All => MediaPlaybackAutoRepeatMode::List,
+                super::RepeatMode::One => MediaPlaybackAutoRepeatMode::Track,
+            })
+            .and_then(|o| o.join()),
+            Action::CycleRepeat => return, // resolved in player::command
             // GSMTC has no volume API: use the Windows volume mixer for the app.
             Action::SetVolume(_) | Action::VolumeStep(_) | Action::ToggleMute => {
                 if let Some(exe) = self.target.volume_exe.clone() {

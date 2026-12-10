@@ -87,6 +87,7 @@ export interface PlayerState {
   canControl: boolean;
   volume: number | null;
   muted: boolean;
+  repeat: "off" | "all" | "one" | null;
   queue: { name: string; index: number; length: number } | null;
 }
 
@@ -141,7 +142,7 @@ export interface UpdateState {
 
 // ---------- commands ----------
 
-export type PlayerAction = "toggle" | "play" | "pause" | "next" | "previous" | "seek" | "volume" | "volume-step" | "mute";
+export type PlayerAction = "toggle" | "play" | "pause" | "next" | "previous" | "seek" | "volume" | "volume-step" | "mute" | "repeat";
 
 export const api = {
   bootstrap: () => invoke<Bootstrap>("get_bootstrap"),

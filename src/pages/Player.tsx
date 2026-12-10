@@ -11,8 +11,11 @@ import {
   IconPlay,
   IconPrev,
   IconReload,
+  IconRepeat,
   IconVolume,
 } from "../components/Icons";
+
+const REPEAT_LABEL = { off: "Repeat off", all: "Repeat all", one: "Repeat one (loop this track)" } as const;
 
 /**
  * Volume slider. While you drag (and until the player confirms), the thumb
@@ -261,7 +264,16 @@ export function PlayerPage({ p }: { p: PlayerState }) {
       <Progress p={p} />
 
       <div className="transport">
-        <AddToPlaylist current />
+        <button
+          className={`icon-btn repeat-btn${p.repeat && p.repeat !== "off" ? " is-on" : ""}`}
+          aria-label={p.repeat ? REPEAT_LABEL[p.repeat] : "Repeat (not supported by this player)"}
+          title={p.repeat ? `${REPEAT_LABEL[p.repeat]} · click to change` : "This player doesn't support repeat"}
+          aria-pressed={!!p.repeat && p.repeat !== "off"}
+          disabled={!p.repeat}
+          onClick={() => run(() => api.player("repeat"))}
+        >
+          <IconRepeat size={20} one={p.repeat === "one"} />
+        </button>
         <button className="icon-btn lg" aria-label="Previous track" disabled={!controllable} onClick={() => run(() => api.player("previous"))}>
           <IconPrev size={26} />
         </button>
@@ -276,17 +288,7 @@ export function PlayerPage({ p }: { p: PlayerState }) {
         <button className="icon-btn lg" aria-label="Next track" disabled={!controllable} onClick={() => run(() => api.player("next"))}>
           <IconNext size={26} />
         </button>
-        {p.source === "embedded" ? (
-          <button className="icon-btn" aria-label="Open YouTube Music window" title="Open YouTube Music" onClick={() => run(() => api.ytmShow())}>
-            <IconExternal size={20} />
-          </button>
-        ) : p.source === "spotify" ? (
-          <button className="icon-btn" aria-label="Open Spotify" title="Open Spotify" onClick={() => run(() => api.openSpotify())}>
-            <IconExternal size={20} />
-          </button>
-        ) : (
-          <span className="icon-btn-spacer" />
-        )}
+        <AddToPlaylist current />
       </div>
 
       <Volume p={p} />
@@ -305,6 +307,16 @@ export function PlayerPage({ p }: { p: PlayerState }) {
               ×
             </button>
           </span>
+        )}
+        {(p.source === "embedded" || p.source === "spotify") && (
+          <button
+            className="icon-btn sm foot-open"
+            aria-label={p.source === "embedded" ? "Open YouTube Music window" : "Open Spotify"}
+            title={p.source === "embedded" ? "Open YouTube Music" : "Open Spotify"}
+            onClick={() => run(() => (p.source === "embedded" ? api.ytmShow() : api.openSpotify()))}
+          >
+            <IconExternal size={15} />
+          </button>
         )}
       </div>
     </div>

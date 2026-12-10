@@ -165,3 +165,16 @@ export const IconMute = (p: P) => (
     <path d="m16 9.5 5 5m0-5-5 5" />
   </svg>
 );
+export const IconRepeat = ({ one, ...p }: P & { one?: boolean }) => (
+  <svg {...base(p)}>
+    <path d="M17 3.5 20 6.5 17 9.5" />
+    <path d="M4 11.5V10a3.5 3.5 0 0 1 3.5-3.5H20" />
+    <path d="M7 20.5 4 17.5 7 14.5" />
+    <path d="M20 12.5V14a3.5 3.5 0 0 1-3.5 3.5H4" />
+    {one && (
+      <text x="12" y="14.6" textAnchor="middle" fontSize="7.5" fontWeight="800" fill="currentColor" stroke="none">
+        1
+      </text>
+    )}
+  </svg>
+);

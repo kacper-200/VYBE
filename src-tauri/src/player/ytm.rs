@@ -166,6 +166,15 @@ pub fn command(app: &AppHandle, action: Action) -> AppResult<()> {
         Action::SetVolume(v) => format!("window.__vybe&&window.__vybe.cmd('volume',{})", v.clamp(0.0, 100.0)),
         Action::VolumeStep(d) => format!("window.__vybe&&window.__vybe.cmd('volume-step',{})", d.clamp(-100.0, 100.0)),
         Action::ToggleMute => "window.__vybe&&window.__vybe.cmd('mute')".to_string(),
+        Action::SetRepeat(m) => format!(
+            "window.__vybe&&window.__vybe.cmd('repeat-set','{}')",
+            match m {
+                super::RepeatMode::Off => "NONE",
+                super::RepeatMode::All => "ALL",
+                super::RepeatMode::One => "ONE",
+            }
+        ),
+        Action::CycleRepeat => return Ok(()), // resolved in player::command
     };
     eval(app, &js)
 }
@@ -257,6 +266,8 @@ pub struct YtmReport {
     pub volume: Option<f64>,
     #[serde(default)]
     pub muted: bool,
+    #[serde(default)]
+    pub repeat: Option<String>,
 }
 
 fn clip(s: Option<String>) -> Option<String> {
@@ -267,8 +278,8 @@ fn clip(s: Option<String>) -> Option<String> {
 pub fn handle_report(app: &AppHandle, r: YtmReport) {
     #[cfg(debug_assertions)]
     eprintln!(
-        "[vybe] ytm report {}: ad={} app={} id={:?} title={:?} playing={} pos={:?} dur={:?} login={:?}",
-        r.reason, r.ad, r.has_player, r.video_id, r.title, r.playing, r.position, r.duration, r.logged_in
+        "[vybe] ytm report {}: repeat={:?} ad={} app={} id={:?} title={:?} playing={} pos={:?} dur={:?} login={:?}",
+        r.reason, r.repeat, r.ad, r.has_player, r.video_id, r.title, r.playing, r.position, r.duration, r.logged_in
     );
     LOAD_GEN.fetch_add(1, Ordering::SeqCst); // the page is alive: cancel the watchdog
     #[cfg(windows)]
@@ -376,6 +387,12 @@ pub fn handle_report(app: &AppHandle, r: YtmReport) {
         p.still_there = r.still_there;
         p.app_name = Some("YouTube Music".into());
         p.ad = r.ad;
+        p.repeat = match r.repeat.as_deref() {
+            Some("NONE") => Some(super::RepeatMode::Off),
+            Some("ALL") => Some(super::RepeatMode::All),
+            Some("ONE") => Some(super::RepeatMode::One),
+            _ => None,
+        };
         p.volume = r.volume.filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 100.0).round());
         p.muted = r.muted;
         if r.ad {

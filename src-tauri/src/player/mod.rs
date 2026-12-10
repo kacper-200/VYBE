@@ -18,6 +18,27 @@ use crate::AppState;
 pub const EVT_PLAYER: &str = "vybe://player";
 pub const EVT_LIBRARY: &str = "vybe://library";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RepeatMode {
+    Off,
+    /// Repeat the whole queue / playlist.
+    All,
+    /// Loop the current track.
+    One,
+}
+
+impl RepeatMode {
+    /// Same order as YouTube Music's own button.
+    pub fn next(self) -> Self {
+        match self {
+            RepeatMode::Off => RepeatMode::All,
+            RepeatMode::All => RepeatMode::One,
+            RepeatMode::One => RepeatMode::Off,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum Connection {
@@ -64,6 +85,8 @@ pub struct PlayerState {
     /// Player volume 0–100 (embedded YouTube Music only).
     pub volume: Option<f64>,
     pub muted: bool,
+    /// `None` when the source can't repeat.
+    pub repeat: Option<RepeatMode>,
     pub queue: Option<QueueInfo>,
 }
 
@@ -87,6 +110,7 @@ impl PlayerState {
             can_control: false,
             volume: None,
             muted: false,
+            repeat: None,
             queue: None,
         }
     }
@@ -130,6 +154,9 @@ pub enum Action {
     /// Relative change in volume points.
     VolumeStep(f64),
     ToggleMute,
+    SetRepeat(RepeatMode),
+    /// Off → All → One → Off.
+    CycleRepeat,
 }
 
 impl Action {
@@ -153,6 +180,10 @@ impl Action {
                 Action::VolumeStep(v.clamp(-100.0, 100.0))
             }
             "mute" => Action::ToggleMute,
+            "repeat" => Action::CycleRepeat,
+            "repeat-off" => Action::SetRepeat(RepeatMode::Off),
+            "repeat-all" => Action::SetRepeat(RepeatMode::All),
+            "repeat-one" => Action::SetRepeat(RepeatMode::One),
             other => return Err(format!("Unknown player action: {other}").into()),
         })
     }
@@ -209,6 +240,13 @@ fn source(app: &AppHandle) -> Source {
 
 /// Send a transport command to the active source.
 pub fn command(app: &AppHandle, action: Action) -> AppResult<()> {
+    let action = match action {
+        Action::CycleRepeat => {
+            let cur = snapshot(app).repeat.ok_or("This player doesn't support repeat")?;
+            Action::SetRepeat(cur.next())
+        }
+        a => a,
+    };
     match source(app) {
         Source::Embedded => {
             if matches!(action, Action::Next | Action::Previous) && queue_step(app, action)? {
@@ -430,6 +468,10 @@ mod tests {
         assert_eq!(Action::parse("volume", Some(150.0)).unwrap(), Action::SetVolume(100.0));
         assert_eq!(Action::parse("volume-step", Some(-5.0)).unwrap(), Action::VolumeStep(-5.0));
         assert_eq!(Action::parse("mute", None).unwrap(), Action::ToggleMute);
+        assert_eq!(Action::parse("repeat-one", None).unwrap(), Action::SetRepeat(RepeatMode::One));
+        assert_eq!(Action::parse("repeat", None).unwrap(), Action::CycleRepeat);
+        assert_eq!(RepeatMode::Off.next().next().next(), RepeatMode::Off);
+        assert_eq!(RepeatMode::All.next(), RepeatMode::One);
     }
 
     #[test]

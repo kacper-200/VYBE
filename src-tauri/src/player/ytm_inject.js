@@ -130,7 +130,32 @@
     return { position, duration: duration > 0 ? duration : null };
   };
 
+  // Repeat uses YouTube Music's own button; its mode is mirrored in the
+  // (language-independent) `repeat-mode` attribute: NONE / ALL / ONE.
+  const repeatMode = () => {
+    const bar = document.querySelector('ytmusic-player-bar');
+    if (!bar) return null;
+    const m = bar.getAttribute('repeat-mode') || bar.repeatMode;
+    const up = typeof m === 'string' ? m.toUpperCase() : '';
+    return ['NONE', 'ALL', 'ONE'].includes(up) ? up : null;
+  };
+  let repeatObserved = null;
+  const watchRepeat = () => {
+    const bar = document.querySelector('ytmusic-player-bar');
+    if (!bar || bar === repeatObserved) return;
+    repeatObserved = bar;
+    new MutationObserver(() => queue('repeat')).observe(bar, { attributes: true, attributeFilter: ['repeat-mode'] });
+  };
+  const setRepeat = async (target) => {
+    for (let i = 0; i < 3 && repeatMode() !== target; i++) {
+      if (!click('ytmusic-player-bar .repeat')) break;
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    queue('repeat');
+  };
+
   const snapshot = (reason) => {
+    watchRepeat();
     const v = video();
     const md = navigator.mediaSession ? navigator.mediaSession.metadata : null;
     let artwork = null;
@@ -172,6 +197,7 @@
       playing: !!v && !v.paused && !v.ended,
       loggedIn,
       stillThere: stillThereVisible(),
+      repeat: repeatMode(),
       ...volumeState(),
     };
   };
@@ -244,6 +270,9 @@
           else if (v) v.currentTime = Math.max(0, arg);
           break;
         }
+        case 'repeat-set':
+          if (['NONE', 'ALL', 'ONE'].includes(arg)) setRepeat(arg);
+          return;
         case 'volume':
           if (Number.isFinite(arg)) setVolume(arg);
           break;

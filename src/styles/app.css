@@ -202,6 +202,11 @@ p { margin: 0; }
 }
 .chip-x { width: 16px; height: 16px; border-radius: 50%; line-height: 1; font-size: 14px; }
 .chip-x:hover { background: rgba(255, 255, 255, 0.1); }
+.foot-open { margin-left: auto; width: 26px; height: 26px; color: var(--muted); }
+.chip + .foot-open { margin-left: 4px; }
+.repeat-btn.is-on { color: var(--accent-2); }
+.repeat-btn.is-on::after { content: ""; position: absolute; bottom: 5px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent-2); }
+.repeat-btn { position: relative; }
 
 .volume { display: flex; align-items: center; gap: 8px; margin: 2px 0 10px; color: var(--text-2); }
 .volume input[type="range"] {
