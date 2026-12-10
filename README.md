@@ -131,23 +131,20 @@ The installer is written to `src-tauri\target\release\bundle\nsis\`, and the sta
 
 ### Releasing an update
 
-Releases are built, signed and published by GitHub Actions
-([`.github/workflows/release.yml`](.github/workflows/release.yml)):
+Releases are built and signed locally. Updates are signed with a private key that must stay
+outside the repository; the public key is in `tauri.conf.json`.
 
-1. Bump the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
-2. Write the release notes in `release-notes/vX.Y.Z.md` (the first line is the short note shown
-   by the updater).
-3. Commit, then push a tag: `git tag vX.Y.Z` and `git push origin vX.Y.Z`.
+```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY = Get-Content "$env:USERPROFILE\.tauri\vybe-updater.key" -Raw
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
+npm run tauri build                                   # also writes VYBE_x.y.z_x64-setup.exe.sig
+python scripts/make-latest-json.py "What changed"     # writes release/latest.json
+```
 
-The workflow checks that the tag matches the version, runs the tests, builds and signs the
-installer, writes `latest.json`, and publishes the release with the installer, the portable zip
-and `latest.json`. The app reads `releases/latest/download/latest.json`, so only the latest
-published release is offered.
-
-Signing uses the repository secret `TAURI_SIGNING_PRIVATE_KEY` (the updater private key; its
-public key is in `tauri.conf.json`). Keep a backup of the key: losing it means existing installs
-can no longer verify updates. To build a signed release locally instead, set
-`TAURI_SIGNING_PRIVATE_KEY`, run `npm run tauri build` and `python scripts/make-latest-json.py "notes"`.
+Release notes go in `release-notes/vX.Y.Z.md`. Upload the installer, a zip of `VYBE.exe` and
+`latest.json` to a new GitHub release. The app reads `releases/latest/download/latest.json`, so
+only the latest published release is offered. Losing the private key means existing installs can
+no longer verify updates, so back it up.
 
 ### How it works
 
