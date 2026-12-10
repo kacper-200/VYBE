@@ -87,9 +87,8 @@
       v.volume = n / 100;
       if (n > 0) v.muted = false;
     }
-    // Keep YouTube Music's own slider in sync visually.
-    const slider = document.querySelector('ytmusic-player-bar #volume-slider');
-    if (slider) { try { slider.value = n; } catch (_) {} }
+    // Note: YouTube Music's own slider is not touched; writing to it can make
+    // the page re-apply its older value and fight the change.
   };
 
   // Volume VYBE wants restored after a page load; applied once the media

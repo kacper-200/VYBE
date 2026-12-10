@@ -14,20 +14,71 @@ import {
   IconVolume,
 } from "../components/Icons";
 
+/**
+ * Volume slider. While you drag (and until the player confirms), the thumb
+ * shows *your* value, never a stale report, so it can't jump back.
+ * Changes are sent live but throttled (~12/s) so the music follows the
+ * thumb without flooding the player.
+ */
 function Volume({ p }: { p: PlayerState }) {
   const run = useAction();
   const [local, setLocal] = useState<number | null>(null);
-  const timer = useRef(0);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const dragging = useRef(false);
+  const lastSent = useRef(0);
+  const trailing = useRef(0);
+  const release = useRef(0);
+  const target = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(trailing.current);
+      window.clearTimeout(release.current);
+    },
+    [],
+  );
+
+  // Hand control back to the reported value once the player confirms ours
+  // (or after a safety timeout), never while the user is still dragging.
+  const reported = p.muted ? 0 : p.volume;
+  useEffect(() => {
+    if (local == null || dragging.current) return;
+    if (reported != null && target.current != null && Math.abs(reported - target.current) <= 1) {
+      setLocal(null);
+      target.current = null;
+    }
+  }, [reported, local]);
+
   if (p.volume == null) return null;
   const value = local ?? (p.muted ? 0 : p.volume);
-  const send = (v: number) => {
-    setLocal(v);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      run(() => api.player("volume", v)).finally(() => setLocal(null));
-    }, 90);
+
+  const push = (v: number) => {
+    lastSent.current = Date.now();
+    target.current = v;
+    run(() => api.player("volume", v));
   };
+  const scheduleRelease = () => {
+    window.clearTimeout(release.current);
+    release.current = window.setTimeout(() => {
+      if (!dragging.current) {
+        setLocal(null);
+        target.current = null;
+      }
+    }, 1500);
+  };
+  const change = (raw: number) => {
+    const v = Math.max(0, Math.min(100, Math.round(raw)));
+    setLocal(v);
+    window.clearTimeout(trailing.current);
+    const wait = 80 - (Date.now() - lastSent.current);
+    if (wait <= 0) push(v);
+    else trailing.current = window.setTimeout(() => push(v), wait);
+    scheduleRelease();
+  };
+  const endDrag = () => {
+    dragging.current = false;
+    scheduleRelease();
+  };
+
   return (
     <div className="volume">
       <button
@@ -45,8 +96,12 @@ function Volume({ p }: { p: PlayerState }) {
         step={1}
         value={value}
         aria-label="Volume"
-        onChange={(e) => send(Number(e.target.value))}
-        onWheel={(e) => send(Math.max(0, Math.min(100, value + (e.deltaY < 0 ? 5 : -5))))}
+        onPointerDown={() => (dragging.current = true)}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onLostPointerCapture={endDrag}
+        onChange={(e) => change(Number(e.target.value))}
+        onWheel={(e) => change(value + (e.deltaY < 0 ? 5 : -5))}
         style={{ "--fill": `${value}%` } as React.CSSProperties}
       />
       <span className="slider-val">{value}</span>
