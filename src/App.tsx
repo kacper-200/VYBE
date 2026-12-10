@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { resolveLang, setLang, t } from "./lib/i18n";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, EVT } from "./lib/api";
 import { useAppState, useEvent, useThemeAttrs } from "./lib/hooks";
@@ -21,17 +22,17 @@ function TitleBar({ overlayOn, overlayEnabled }: { overlayOn: boolean; overlayEn
       <div className="titlebar-actions">
         <button
           className={`tb-btn${overlayOn ? " is-on" : ""}`}
-          title={overlayEnabled ? (overlayOn ? "Hide overlay" : "Show overlay") : "Enable overlay"}
-          aria-label="Toggle overlay"
+          title={overlayEnabled ? (overlayOn ? t("Hide overlay") : t("Show overlay")) : t("Enable overlay")}
+          aria-label={t("Toggle overlay")}
           aria-pressed={overlayOn}
           onClick={() => run(() => api.overlayToggle())}
         >
           <IconLayers size={16} />
         </button>
-        <button className="tb-btn" aria-label="Minimize" title="Minimize" onClick={() => run(() => api.minimize())}>
+        <button className="tb-btn" aria-label={t("Minimize")} title={t("Minimize")} onClick={() => run(() => api.minimize())}>
           <IconMinus size={16} />
         </button>
-        <button className="tb-btn close" aria-label="Close" title="Close" onClick={() => getCurrentWindow().close()}>
+        <button className="tb-btn close" aria-label={t("Close")} title={t("Close")} onClick={() => getCurrentWindow().close()}>
           <IconClose size={16} />
         </button>
       </div>
@@ -43,6 +44,7 @@ function Shell() {
   const { ready, player, settings, setSettings, overlayVisible } = useAppState();
   const [page, setPage] = useState<Page>("player");
   useThemeAttrs(settings);
+  setLang(resolveLang(settings?.settings.language));
   const update = useUpdateState();
   useEvent<string>(EVT.navigate, (p) => {
     if (p === "player" || p === "library" || p === "settings") setPage(p);
@@ -60,22 +62,22 @@ function Shell() {
   }
 
   const nav: { id: Page; label: string; icon: ReactNode }[] = [
-    { id: "player", label: "Player", icon: <IconDisc size={20} /> },
-    { id: "library", label: "Library", icon: <IconLibrary size={20} /> },
-    { id: "settings", label: "Settings", icon: <IconSettings size={20} /> },
+    { id: "player", label: t("Player"), icon: <IconDisc size={20} /> },
+    { id: "library", label: t("Library"), icon: <IconLibrary size={20} /> },
+    { id: "settings", label: t("Settings"), icon: <IconSettings size={20} /> },
   ];
 
   return (
     <div className="app">
       <TitleBar overlayOn={overlayVisible} overlayEnabled={settings.settings.overlay.enabled} />
       <main className="content">
-        {page === "player" && <PlayerPage p={player} />}
+        {page === "player" && <PlayerPage p={player} showLyrics={settings.settings.lyrics} />}
         {page === "library" && <LibraryPage p={player} />}
         {page === "settings" && (
           <SettingsPage payload={settings} onPayload={setSettings} overlayVisible={overlayVisible} />
         )}
       </main>
-      <nav className="tabbar" aria-label="Main">
+      <nav className="tabbar" aria-label={t("Main")}>
         {nav.map((n) => (
           <button
             key={n.id}
@@ -85,7 +87,7 @@ function Shell() {
           >
             {n.icon}
             <span>{n.label}</span>
-            {n.id === "settings" && hasPendingUpdate(update) && <i className="tab-dot" aria-label="Update available" />}
+            {n.id === "settings" && hasPendingUpdate(update) && <i className="tab-dot" aria-label={t("Update available")} />}
           </button>
         ))}
       </nav>

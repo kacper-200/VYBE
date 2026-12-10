@@ -5,6 +5,8 @@
 pub mod app_volume;
 #[cfg(windows)]
 pub mod gsmtc;
+pub mod lyrics;
+pub mod ytm_import;
 pub mod ytm;
 
 use serde::Serialize;
@@ -218,8 +220,12 @@ pub fn update(app: &AppHandle, f: impl FnOnce(&mut PlayerState)) {
         }
         crate::tray::set_tooltip(app, Some(&t));
         let _ = app.emit_to("main", EVT_LIBRARY, "history");
+        lyrics::request(app, Some(&t));
     } else if snapshot.track.is_none() {
         crate::tray::set_tooltip(app, None);
+        if lyrics::current(app).is_some() {
+            lyrics::request(app, None);
+        }
     }
     broadcast(app, &snapshot);
 }

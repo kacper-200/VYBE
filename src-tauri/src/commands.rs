@@ -168,6 +168,40 @@ pub async fn update_install_now(app: AppHandle) -> AppResult<()> {
     crate::updater::install_now(&app).await
 }
 
+// ---------------- lyrics ----------------
+
+/// Lyrics read by the bridge script inside the YouTube Music window.
+#[tauri::command]
+pub fn ytm_lyrics(app: AppHandle, window: WebviewWindow, lyrics: crate::player::lyrics::LyricsReport) -> AppResult<()> {
+    if window.label() != ytm::LABEL {
+        return Err("Not allowed".into());
+    }
+    crate::player::lyrics::handle_report(&app, lyrics);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_lyrics(app: AppHandle) -> Option<crate::player::lyrics::Lyrics> {
+    crate::player::lyrics::current(&app)
+}
+
+// ---------------- playlist import ----------------
+
+#[tauri::command]
+pub async fn import_ytm_playlist(app: AppHandle, url: String) -> AppResult<()> {
+    crate::player::ytm_import::start(&app, &url)
+}
+
+/// Tracks read by the bridge script in the hidden import window.
+#[tauri::command]
+pub fn ytm_import(app: AppHandle, window: WebviewWindow, result: crate::player::ytm_import::ImportResult) -> AppResult<()> {
+    if window.label() != crate::player::ytm_import::LABEL {
+        return Err("Not allowed".into());
+    }
+    crate::player::ytm_import::handle_result(&app, result);
+    Ok(())
+}
+
 // ---------------- overlay ----------------
 
 #[tauri::command]

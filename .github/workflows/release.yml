@@ -1,0 +1,79 @@
+# Builds, signs and publishes a VYBE release when a version tag is pushed:
+#   git tag v1.2.0 && git push origin v1.2.0
+# Needs the repository secret TAURI_SIGNING_PRIVATE_KEY (updater signing key).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Check that the tag matches the app version
+        id: version
+        shell: pwsh
+        run: |
+          $v = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match version $v in tauri.conf.json" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        working-directory: src-tauri
+        run: cargo test --lib
+
+      - name: Build and sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: npm run tauri build
+
+      - name: Prepare release files
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          $notes = "release-notes/v$v.md"
+          $summary = if (Test-Path $notes) { (Get-Content $notes -TotalCount 1) -replace '^#+\s*', '' } else { "VYBE $v" }
+          python scripts/make-latest-json.py "$summary"
+          Copy-Item "src-tauri/target/release/bundle/nsis/VYBE_${v}_x64-setup.exe" release/
+          New-Item -ItemType Directory -Force portable | Out-Null
+          Copy-Item src-tauri/target/release/VYBE.exe portable/VYBE.exe
+          Compress-Archive -Path portable/VYBE.exe -DestinationPath "release/VYBE_${v}_x64-portable.zip" -Force
+          Get-ChildItem release | Format-Table Name, Length
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          $notes = "release-notes/v$v.md"
+          $ghArgs = @("release", "create", "${{ github.ref_name }}",
+            "release/VYBE_${v}_x64-setup.exe", "release/VYBE_${v}_x64-portable.zip", "release/latest.json",
+            "--title", "VYBE $v", "--latest", "--verify-tag")
+          if (Test-Path $notes) { $ghArgs += @("--notes-file", $notes) } else { $ghArgs += @("--generate-notes") }
+          gh @ghArgs

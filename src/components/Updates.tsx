@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { t, tMsg } from "../lib/i18n";
 import { api, errorText, EVT, type UpdateState } from "../lib/api";
 import { useEvent } from "../lib/hooks";
 import { Toggle, useToast } from "./ui";
@@ -21,21 +22,21 @@ export function hasPendingUpdate(u: UpdateState | null) {
 function statusLine(u: UpdateState): { text: string; tone: "ok" | "new" | "muted" | "error" } {
   switch (u.status) {
     case "checking":
-      return { text: "Checking for updates…", tone: "muted" };
+      return { text: t("Checking for updates…"), tone: "muted" };
     case "up-to-date":
-      return { text: `You're on the latest version (${u.current}).`, tone: "ok" };
+      return { text: t("You're on the latest version ({v}).", { v: u.current }), tone: "ok" };
     case "available":
-      return { text: `Update available: ${u.latest} (you have ${u.current}).`, tone: "new" };
+      return { text: t("Update available: {latest} (you have {current}).", { latest: u.latest ?? "", current: u.current }), tone: "new" };
     case "downloading":
-      return { text: `Downloading ${u.latest}… ${Math.round((u.progress ?? 0) * 100)}%`, tone: "new" };
+      return { text: t("Downloading {v}… {pct}%", { v: u.latest ?? "", pct: Math.round((u.progress ?? 0) * 100) }), tone: "new" };
     case "ready":
-      return { text: `Version ${u.latest} is ready. It installs when you quit VYBE, or restart now.`, tone: "new" };
+      return { text: t("Version {v} is ready. It installs when you quit VYBE, or restart now.", { v: u.latest ?? "" }), tone: "new" };
     case "installing":
-      return { text: "Installing update…", tone: "new" };
+      return { text: t("Installing update…"), tone: "new" };
     case "error":
-      return { text: u.error ?? "Update check failed.", tone: "error" };
+      return { text: u.error ? tMsg(u.error) : t("Update check failed."), tone: "error" };
     default:
-      return { text: "Not checked yet.", tone: "muted" };
+      return { text: t("Not checked yet."), tone: "muted" };
   }
 }
 
@@ -53,7 +54,7 @@ export function UpdatesCard({ autoUpdate, onAutoUpdate }: { autoUpdate: boolean;
     try {
       await api.updateCheck();
     } catch (e) {
-      toast(errorText(e), "error");
+      toast(tMsg(errorText(e)), "error");
     } finally {
       setWorking(false);
     }
@@ -63,7 +64,7 @@ export function UpdatesCard({ autoUpdate, onAutoUpdate }: { autoUpdate: boolean;
     try {
       await api.updateInstallNow(); // VYBE closes and restarts on success
     } catch (e) {
-      toast(errorText(e), "error");
+      toast(tMsg(errorText(e)), "error");
       setWorking(false);
     }
   };
@@ -71,7 +72,7 @@ export function UpdatesCard({ autoUpdate, onAutoUpdate }: { autoUpdate: boolean;
   return (
     <section className="card">
       <div className="card-head">
-        <h3>Updates</h3>
+        <h3>{t("Updates")}</h3>
         <span className={`version-pill${canInstall ? " is-new" : ""}`}>v{u.current}</span>
       </div>
       <p className={`update-line tone-${line.tone}`}>{line.text}</p>
@@ -82,17 +83,17 @@ export function UpdatesCard({ autoUpdate, onAutoUpdate }: { autoUpdate: boolean;
       )}
       <div className="btn-row">
         <button className="btn sm" disabled={busy} onClick={check}>
-          <IconReload size={14} /> Check now
+          <IconReload size={14} /> {t("Check now")}
         </button>
         {canInstall && (
           <button className="btn sm primary" disabled={busy} onClick={install}>
-            {u.status === "ready" ? "Restart to update" : `Update to ${u.latest}`}
+            {u.status === "ready" ? t("Restart to update") : t("Update to {v}", { v: u.latest ?? "" })}
           </button>
         )}
       </div>
       <Toggle
-        label="Automatic updates"
-        hint="Checks new GitHub releases, downloads in the background and installs when you quit VYBE, never mid-game."
+        label={t("Automatic updates")}
+        hint={t("Checks new GitHub releases, downloads in the background and installs when you quit VYBE, never mid-game.")}
         checked={autoUpdate}
         onChange={onAutoUpdate}
       />

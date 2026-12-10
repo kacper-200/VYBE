@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { resolveLang, setLang, t, tMsg } from "./lib/i18n";
 import { invoke } from "@tauri-apps/api/core";
 import ReactDOM from "react-dom/client";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -62,9 +63,10 @@ function Overlay() {
   }, [accent]);
 
   if (!p || !s) return null;
+  setLang(resolveLang(s.settings.language));
   const o = s.settings.overlay;
   const interactive = o.mode === "interactive";
-  const t = p.track;
+  const trk = p.track;
   const cmd = (fn: () => Promise<unknown>) => () => {
     fn().catch(() => {});
   };
@@ -115,50 +117,50 @@ function Overlay() {
       }}
     >
       <div className="ov-art">
-        <Artwork src={t?.artwork} />
+        <Artwork src={trk?.artwork} />
         {o.showConnection && <span className={`ov-dot conn-${p.connection}`} title={p.connection} />}
       </div>
       <div className="ov-body">
-        <div className="ov-title">{t?.title ?? (p.ad ? "Advertisement" : p.connection === "ready" ? "Nothing playing" : "VYBE")}</div>
+        <div className="ov-title">{trk?.title ?? (p.ad ? t("Advertisement") : p.connection === "ready" ? t("Nothing playing") : "VYBE")}</div>
         <div className="ov-artist">
           {volFlash && p.volume != null
-            ? `Volume ${p.muted ? 0 : p.volume}%`
-            : t
-            ? t.artist ?? ""
+            ? t("Volume {n}%", { n: p.muted ? 0 : p.volume })
+            : trk
+            ? trk.artist ?? ""
             : p.ad
-              ? "Music continues after the ad"
+              ? t("Music continues after the ad")
               : p.needsAttention
-                ? "Open VYBE to continue"
+                ? t("Open VYBE to continue")
                 : p.connection === "loading"
-                  ? "Connecting…"
+                  ? t("Connecting…")
                   : p.connection === "ready"
                     ? ""
-                    : p.detail ?? ""}
+                    : tMsg(p.detail)}
         </div>
         {o.showProgress && <OverlayProgress p={p} />}
       </div>
       {interactive ? (
         <div className="ov-controls">
-          <button className="ov-btn" aria-label="Previous" disabled={!p.canControl} onClick={cmd(() => api.player("previous"))}>
+          <button className="ov-btn" aria-label={t("Previous")} disabled={!p.canControl} onClick={cmd(() => api.player("previous"))}>
             <IconPrev size={16} />
           </button>
-          <button className="ov-btn ov-play" aria-label={p.playing ? "Pause" : "Play"} disabled={!p.canControl} onClick={cmd(() => api.player("toggle"))}>
+          <button className="ov-btn ov-play" aria-label={p.playing ? t("Pause") : t("Play")} disabled={!p.canControl} onClick={cmd(() => api.player("toggle"))}>
             {p.playing ? <IconPause size={16} /> : <IconPlay size={16} />}
           </button>
-          <button className="ov-btn" aria-label="Next" disabled={!p.canControl} onClick={cmd(() => api.player("next"))}>
+          <button className="ov-btn" aria-label={t("Next")} disabled={!p.canControl} onClick={cmd(() => api.player("next"))}>
             <IconNext size={16} />
           </button>
           <button
             className={`ov-btn ov-fav${p.favorite ? " is-on" : ""}`}
-            aria-label="Favorite"
-            disabled={!t}
+            aria-label={t("Favorite")}
+            disabled={!trk}
             onClick={cmd(() => api.toggleFavorite())}
           >
             <IconHeart size={15} filled={p.favorite} />
           </button>
         </div>
       ) : (
-        <div className="ov-state" aria-label={p.playing ? "Playing" : "Paused"}>
+        <div className="ov-state" aria-label={p.playing ? t("Playing") : t("Paused")}>
           {p.playing ? <IconPlay size={14} /> : <IconPause size={14} />}
         </div>
       )}

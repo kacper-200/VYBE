@@ -5,6 +5,7 @@ mod commands;
 mod db;
 mod discord;
 mod error;
+mod i18n;
 mod overlay;
 mod player;
 mod settings;
@@ -66,6 +67,8 @@ pub struct AppState {
     pub overlay_expected: Mutex<Option<(i32, i32)>>,
     pub discord: Mutex<Option<discord::DiscordHandle>>,
     pub updates: updater::Updates,
+    pub lyrics: Mutex<Option<player::lyrics::Lyrics>>,
+    pub import: Mutex<Option<player::ytm_import::Pending>>,
     pub save_gen: AtomicU64,
 }
 
@@ -161,6 +164,13 @@ pub fn apply_settings(app: &AppHandle, incoming: Settings) -> AppResult<Settings
     if old.source != new.source {
         player::activate_source(app, new.source);
     }
+    if old.lyrics != new.lyrics && new.lyrics {
+        let t = player::snapshot(app).track;
+        player::lyrics::request(app, t.as_ref());
+    }
+    if old.language != new.language {
+        tray::refresh_labels(app);
+    }
     if old.discord != new.discord {
         discord::sync(app, &player::snapshot(app));
     }
@@ -249,6 +259,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         overlay_expected: Mutex::new(None),
         discord: Mutex::new(Some(discord::start())),
         updates: updater::Updates::default(),
+        lyrics: Mutex::new(None),
+        import: Mutex::new(None),
         save_gen: AtomicU64::new(0),
     });
 
@@ -358,6 +370,10 @@ pub fn run() {
             commands::update_state,
             commands::update_check,
             commands::update_install_now,
+            commands::ytm_lyrics,
+            commands::get_lyrics,
+            commands::import_ytm_playlist,
+            commands::ytm_import,
         ])
         .build(tauri::generate_context!())
         .expect("error while building VYBE");

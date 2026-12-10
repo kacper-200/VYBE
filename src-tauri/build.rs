@@ -38,6 +38,10 @@ const COMMANDS: &[&str] = &[
     "update_state",
     "update_check",
     "update_install_now",
+    "ytm_lyrics",
+    "get_lyrics",
+    "import_ytm_playlist",
+    "ytm_import",
 ];
 
 fn main() {

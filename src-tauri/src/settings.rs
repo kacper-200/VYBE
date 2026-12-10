@@ -155,6 +155,10 @@ pub struct Settings {
     /// Check GitHub for new releases, download in the background and install
     /// when VYBE quits.
     pub auto_update: bool,
+    /// Show lyrics (from YouTube Music's Lyrics tab) on the Player page.
+    pub lyrics: bool,
+    /// UI language: "auto" (follow Windows), "en" or "pl".
+    pub language: String,
     /// Last player volume (0–100), re-applied on every player page load.
     pub volume: Option<f64>,
     /// Bumped when default shortcuts change, to migrate older installs once.
@@ -179,6 +183,8 @@ impl Default for Settings {
             discord: DiscordSettings::default(),
             hardware_acceleration: true,
             auto_update: true,
+            language: "auto".into(),
+            lyrics: true,
             volume: None,
             shortcuts_version: 1,
             onboarded: false,
@@ -201,6 +207,9 @@ impl Settings {
         }
         self.overlay.opacity = self.overlay.opacity.clamp(0.2, 1.0);
         self.volume = self.volume.filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 100.0));
+        if !["auto", "en", "pl"].contains(&self.language.as_str()) {
+            self.language = "auto".into();
+        }
         if !["graphite", "oled"].contains(&self.theme.as_str()) {
             self.theme = "graphite".into();
         }

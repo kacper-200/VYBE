@@ -12,16 +12,23 @@ pub const TRAY_ID: &str = "vybe-tray";
 
 pub struct TrayItems {
     pub overlay: MenuItem<Wry>,
+    open: MenuItem<Wry>,
+    play: MenuItem<Wry>,
+    next: MenuItem<Wry>,
+    prev: MenuItem<Wry>,
+    settings: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
 }
 
 pub fn build(app: &AppHandle) -> AppResult<()> {
-    let open = MenuItem::with_id(app, "open", "Open VYBE", true, None::<&str>)?;
-    let overlay = MenuItem::with_id(app, "overlay", "Show overlay", true, None::<&str>)?;
-    let play = MenuItem::with_id(app, "play", "Play / Pause", true, None::<&str>)?;
-    let next = MenuItem::with_id(app, "next", "Next track", true, None::<&str>)?;
-    let prev = MenuItem::with_id(app, "prev", "Previous track", true, None::<&str>)?;
-    let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Exit VYBE", true, None::<&str>)?;
+    let item = |id: &str| MenuItem::with_id(app, id, id, true, None::<&str>);
+    let open = item("open")?;
+    let overlay = item("overlay")?;
+    let play = item("play")?;
+    let next = item("next")?;
+    let prev = item("prev")?;
+    let settings = item("settings")?;
+    let quit = item("quit")?;
     let menu = Menu::with_items(
         app,
         &[
@@ -79,9 +86,23 @@ pub fn build(app: &AppHandle) -> AppResult<()> {
         builder = builder.icon(icon.clone());
     }
     builder.build(app)?;
-    app.manage(TrayItems { overlay });
-    refresh_overlay_label(app);
+    app.manage(TrayItems { overlay, open, play, next, prev, settings, quit });
+    refresh_labels(app);
     Ok(())
+}
+
+/// (Re)apply menu texts in the current language.
+pub fn refresh_labels(app: &AppHandle) {
+    use crate::i18n::tr;
+    if let Some(i) = app.try_state::<TrayItems>() {
+        let _ = i.open.set_text(tr(app, "Open VYBE", "Otwórz VYBE"));
+        let _ = i.play.set_text(tr(app, "Play / Pause", "Odtwórz / pauza"));
+        let _ = i.next.set_text(tr(app, "Next track", "Następny utwór"));
+        let _ = i.prev.set_text(tr(app, "Previous track", "Poprzedni utwór"));
+        let _ = i.settings.set_text(tr(app, "Settings", "Ustawienia"));
+        let _ = i.quit.set_text(tr(app, "Exit VYBE", "Zamknij VYBE"));
+    }
+    refresh_overlay_label(app);
 }
 
 pub fn refresh_overlay_label(app: &AppHandle) {
@@ -89,7 +110,11 @@ pub fn refresh_overlay_label(app: &AppHandle) {
     if let Some(items) = app.try_state::<TrayItems>() {
         let _ = items
             .overlay
-            .set_text(if shown { "Hide overlay" } else { "Show overlay" });
+            .set_text(if shown {
+                crate::i18n::tr(app, "Hide overlay", "Ukryj nakładkę")
+            } else {
+                crate::i18n::tr(app, "Show overlay", "Pokaż nakładkę")
+            });
     }
     let _ = app.emit_to("main", "vybe://overlay-visible", shown);
 }

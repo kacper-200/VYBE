@@ -46,6 +46,8 @@ export interface Settings {
   discord: { enabled: boolean; showButton: boolean };
   hardwareAcceleration: boolean;
   autoUpdate: boolean;
+  language: "auto" | "en" | "pl";
+  lyrics: boolean;
   volume: number | null;
   onboarded: boolean;
 }
@@ -90,6 +92,18 @@ export interface PlayerState {
   repeat: "off" | "all" | "one" | null;
   queue: { name: string; index: number; length: number } | null;
 }
+
+export interface Lyrics {
+  trackId: string;
+  status: "loading" | "ok" | "none" | "unavailable";
+  text: string | null;
+  source: string | null;
+}
+
+export type ImportStatus =
+  | { state: "running"; listId: string }
+  | { state: "done"; name: string; count: number; playlistId: number }
+  | { state: "failed"; error: string };
 
 export interface Playlist {
   id: number;
@@ -186,6 +200,8 @@ export const api = {
   restart: () => invoke<void>("restart_app"),
   openSpotify: (query?: string) => invoke<void>("open_spotify", { query: query ?? null }),
   updateState: () => invoke<UpdateState>("update_state"),
+  getLyrics: () => invoke<Lyrics | null>("get_lyrics"),
+  importPlaylist: (url: string) => invoke<void>("import_ytm_playlist", { url }),
   updateCheck: () => invoke<UpdateState>("update_check"),
   updateInstallNow: () => invoke<void>("update_install_now"),
 };
@@ -199,6 +215,8 @@ export const EVT = {
   navigate: "vybe://navigate",
   overlayVisible: "vybe://overlay-visible",
   update: "vybe://update",
+  lyrics: "vybe://lyrics",
+  import: "vybe://import",
 } as const;
 
 export function on<T>(event: string, cb: (payload: T) => void): Promise<UnlistenFn> {

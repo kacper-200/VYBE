@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { t, tMsg } from "../lib/i18n";
 import {
   api,
   errorText,
@@ -90,7 +91,7 @@ function ShortcutInput({
         setLocal(null);
         cb.current(accel);
       } catch (err) {
-        setLocal(errorText(err));
+        setLocal(tMsg(errorText(err)));
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -106,11 +107,11 @@ function ShortcutInput({
           setRecording(false);
           setLocal(null);
         }}
-        aria-label={`Shortcut ${value || "disabled"}. Click to change`}
+        aria-label={t("Shortcut {value}. Click to change", { value: value || t("disabled") })}
       >
-        {recording ? local ?? "Press keys… (Esc cancel, ⌫ disable)" : value ? value.split("+").join(" + ") : "Disabled"}
+        {recording ? local ?? t("Press keys… (Esc cancel, ⌫ disable)") : value ? value.split("+").join(" + ") : t("Disabled")}
       </button>
-      {error && <div className="field-error">{error}</div>}
+      {error && <div className="field-error">{tMsg(error)}</div>}
     </div>
   );
 }
@@ -150,9 +151,9 @@ export function SettingsPage({
     try {
       const res = await api.updateSettings(next);
       onPayload(res);
-      res.warnings.forEach((w) => toast(w, "error"));
+      res.warnings.forEach((w) => toast(tMsg(w), "error"));
     } catch (e) {
-      toast(errorText(e), "error");
+      toast(tMsg(errorText(e)), "error");
       api.bootstrap().then((b) => onPayload(b.settings));
     }
   };
@@ -163,38 +164,44 @@ export function SettingsPage({
   return (
     <div className="page settings-page">
       <section className="card">
-        <h3>Music source</h3>
+        <h3>{t("Music source")}</h3>
         <Segmented<Source>
-          ariaLabel="Music source"
+          ariaLabel={t("Music source")}
           value={s.source}
           onChange={(v) => set("source", v)}
           options={[
-            { value: "embedded", label: "YouTube Music" },
-            { value: "spotify", label: "Spotify" },
-            { value: "system", label: "Any app" },
+            { value: "embedded", label: t("YouTube Music") },
+            { value: "spotify", label: t("Spotify") },
+            { value: "system", label: t("Any app") },
           ]}
         />
         <p className="row-hint block">
           {s.source === "embedded"
-            ? "The official YouTube Music web player runs in its own VYBE window. Sign in there once to use your account and Premium."
+            ? t("The official YouTube Music web player runs in its own VYBE window. Sign in there once to use your account and Premium.")
             : s.source === "spotify"
-              ? "Controls the Spotify desktop app (Free or Premium) through Windows media controls; volume uses the Windows mixer. Keep Spotify running — it can stay minimized."
-              : "Controls whatever Windows reports as now playing (e.g. YouTube Music in your browser or its installed app) via Windows media controls."}
+              ? t("Controls the Spotify desktop app (Free or Premium) through Windows media controls; volume uses the Windows mixer. Keep Spotify running — it can stay minimized.")
+              : t("Controls whatever Windows reports as now playing (e.g. YouTube Music in your browser or its installed app) via Windows media controls.")}
         </p>
+        <Toggle
+          label={t("Show lyrics")}
+          hint={t("Lyrics from YouTube Music's Lyrics tab, under the player. YouTube Music source only.")}
+          checked={s.lyrics}
+          onChange={(v) => set("lyrics", v)}
+        />
         {s.source === "spotify" && (
           <div className="btn-row">
             <button className="btn sm" onClick={() => run(() => api.openSpotify())}>
-              Open Spotify
+              {t("Open Spotify")}
             </button>
           </div>
         )}
         {s.source === "embedded" && (
           <div className="btn-row">
             <button className="btn sm" onClick={() => run(() => api.ytmShow())}>
-              Open YouTube Music window
+              {t("Open YouTube Music window")}
             </button>
-            <button className="btn sm ghost" onClick={() => run(() => api.ytmReload(), "Reloading YouTube Music")}>
-              <IconReload size={14} /> Reload
+            <button className="btn sm ghost" onClick={() => run(() => api.ytmReload(), t("Reloading YouTube Music"))}>
+              <IconReload size={14} /> {t("Reload")}
             </button>
           </div>
         )}
@@ -202,47 +209,44 @@ export function SettingsPage({
 
       <section className="card">
         <div className="card-head">
-          <h3>Gaming overlay</h3>
+          <h3>{t("Gaming overlay")}</h3>
           <input
             type="checkbox"
             className="switch"
-            aria-label="Enable overlay"
+            aria-label={t("Enable overlay")}
             checked={s.overlay.enabled}
             onChange={(e) => setOverlay("enabled", e.target.checked)}
           />
         </div>
-        <p className="row-hint block">
-          A small always-on-top window. Works over windowed and borderless-fullscreen games; exclusive fullscreen games may draw
-          over it. No game hooking or injection.
-        </p>
+        <p className="row-hint block">{t("A small always-on-top window. Works over windowed and borderless-fullscreen games; exclusive fullscreen games may draw over it. No game hooking or injection.")}        </p>
         <fieldset disabled={!s.overlay.enabled} className="fieldset">
           <Toggle
-            label="Visible now"
-            hint={`Shortcut: ${s.shortcuts.toggleOverlay || "none"}`}
+            label={t("Visible now")}
+            hint={t("Shortcut: {key}", { key: s.shortcuts.toggleOverlay || t("none") })}
             checked={s.overlay.enabled && overlayVisible}
             onChange={(v) => run(() => api.overlaySetVisible(v))}
           />
           <div className="row">
             <span className="row-text">
-              <span className="row-label">Interaction</span>
+              <span className="row-label">{t("Interaction")}</span>
               <span className="row-hint">
-                {s.overlay.mode === "passive" ? "Click-through, display only" : "Buttons clickable, drag to move"}
+                {s.overlay.mode === "passive" ? t("Click-through, display only") : t("Buttons clickable, drag to move")}
               </span>
             </span>
             <Segmented<OverlayMode>
-              ariaLabel="Overlay interaction mode"
+              ariaLabel={t("Overlay interaction mode")}
               value={s.overlay.mode}
               onChange={(v) => setOverlay("mode", v)}
               options={[
-                { value: "interactive", label: "Interactive" },
-                { value: "passive", label: "Passive" },
+                { value: "interactive", label: t("Interactive") },
+                { value: "passive", label: t("Passive") },
               ]}
             />
           </div>
           <div className="row">
-            <span className="row-label">Size</span>
+            <span className="row-label">{t("Size")}</span>
             <Segmented<OverlaySize>
-              ariaLabel="Overlay size"
+              ariaLabel={t("Overlay size")}
               value={s.overlay.size}
               onChange={(v) => setOverlay("size", v)}
               options={[
@@ -253,7 +257,7 @@ export function SettingsPage({
             />
           </div>
           <div className="row">
-            <span className="row-label">Opacity</span>
+            <span className="row-label">{t("Opacity")}</span>
             <span className="slider-wrap">
               <input
                 type="range"
@@ -261,7 +265,7 @@ export function SettingsPage({
                 max={100}
                 step={1}
                 value={Math.round(opacity * 100)}
-                aria-label="Overlay opacity"
+                aria-label={t("Overlay opacity")}
                 onChange={(e) => {
                   const v = Number(e.target.value) / 100;
                   setOpacity(v);
@@ -274,12 +278,12 @@ export function SettingsPage({
           </div>
           <div className="row align-start">
             <span className="row-text">
-              <span className="row-label">Position</span>
+              <span className="row-label">{t("Position")}</span>
               <span className="row-hint">
-                {s.overlay.position === "custom" ? "Custom (dragged)" : "Snap to a corner, or drag the overlay"}
+                {s.overlay.position === "custom" ? t("Custom (dragged)") : t("Snap to a corner, or drag the overlay")}
               </span>
             </span>
-            <div className="pos-grid" role="radiogroup" aria-label="Overlay position">
+            <div className="pos-grid" role="radiogroup" aria-label={t("Overlay position")}>
               {(["top-left", "top-right", "bottom-left", "bottom-right"] as OverlayPosition[]).map((pos) => (
                 <button
                   key={pos}
@@ -294,9 +298,9 @@ export function SettingsPage({
               ))}
             </div>
           </div>
-          <Toggle label="Progress bar" checked={s.overlay.showProgress} onChange={(v) => setOverlay("showProgress", v)} />
+          <Toggle label={t("Progress bar")} checked={s.overlay.showProgress} onChange={(v) => setOverlay("showProgress", v)} />
           <Toggle
-            label="Connection indicator"
+            label={t("Connection indicator")}
             checked={s.overlay.showConnection}
             onChange={(v) => setOverlay("showConnection", v)}
           />
@@ -304,11 +308,11 @@ export function SettingsPage({
       </section>
 
       <section className="card">
-        <h3>Global shortcuts</h3>
-        <p className="row-hint block">Work while games are focused. Click a shortcut, then press the new combination.</p>
+        <h3>{t("Global shortcuts")}</h3>
+        <p className="row-hint block">{t("Work while games are focused. Click a shortcut, then press the new combination.")}</p>
         {SHORTCUT_ROWS.map((r) => (
           <div className="row" key={r.key}>
-            <span className="row-label">{r.label}</span>
+            <span className="row-label">{t(r.label)}</span>
             <ShortcutInput
               value={s.shortcuts[r.key]}
               error={payload.shortcutErrors[r.key]}
@@ -333,30 +337,27 @@ export function SettingsPage({
               })
             }
           >
-            Reset to defaults
+            {t("Reset to defaults")}
           </button>
         </div>
       </section>
 
       <section className="card">
         <div className="card-head">
-          <h3>Discord status</h3>
+          <h3>{t("Discord status")}</h3>
           <input
             type="checkbox"
             className="switch"
-            aria-label="Show on Discord"
+            aria-label={t("Show on Discord")}
             checked={s.discord.enabled}
             onChange={(e) => save({ ...s, discord: { ...s.discord, enabled: e.target.checked } })}
           />
         </div>
-        <p className="row-hint block">
-          Shows "Listening to VYBE" with the current song on your Discord profile while music plays. Needs the Discord desktop
-          app running; hidden while paused or during ads.
-        </p>
+        <p className="row-hint block">{t("Shows \"Listening to VYBE\" with the current song on your Discord profile while music plays. Needs the Discord desktop app running; hidden while paused or during ads.")}        </p>
         <fieldset disabled={!s.discord.enabled} className="fieldset">
           <Toggle
-            label="“Listen on YouTube Music” button"
-            hint="Lets friends open the song you're playing"
+            label={t("“Listen on YouTube Music” button")}
+            hint={t("Lets friends open the song you're playing")}
             checked={s.discord.showButton}
             onChange={(v) => save({ ...s, discord: { ...s.discord, showButton: v } })}
           />
@@ -364,51 +365,61 @@ export function SettingsPage({
       </section>
 
       <section className="card">
-        <h3>Gaming performance</h3>
-        <p className="row-hint block">
-          VYBE keeps the music player at full speed while a game is in the foreground (no background throttling), so audio
-          doesn't stutter under load.
-        </p>
+        <h3>{t("Gaming performance")}</h3>
+        <p className="row-hint block">{t("VYBE keeps the music player at full speed while a game is in the foreground (no background throttling), so audio doesn't stutter under load.")}        </p>
         <Toggle
-          label="Hardware acceleration"
-          hint="Turn off if music still stutters in GPU-heavy games. Applies after restart."
+          label={t("Hardware acceleration")}
+          hint={t("Turn off if music still stutters in GPU-heavy games. Applies after restart.")}
           checked={s.hardwareAcceleration}
           onChange={(v) => set("hardwareAcceleration", v)}
         />
         {s.hardwareAcceleration !== initialHw.current && (
           <div className="btn-row">
             <button className="btn sm primary" onClick={() => api.restart()}>
-              Restart VYBE now
+              {t("Restart VYBE now")}
             </button>
           </div>
         )}
       </section>
 
       <section className="card">
-        <h3>Windows</h3>
-        <Toggle label="Start with Windows" checked={s.startWithWindows} onChange={(v) => set("startWithWindows", v)} />
-        <Toggle label="Start minimized" hint="Start in the tray without showing this window" checked={s.startMinimized} onChange={(v) => set("startMinimized", v)} />
-        <Toggle label="Minimize to tray" hint="Closing or minimizing keeps VYBE running in the tray" checked={s.minimizeToTray} onChange={(v) => set("minimizeToTray", v)} />
-        <Toggle label="Always on top" hint="Keep this window above others" checked={s.alwaysOnTop} onChange={(v) => set("alwaysOnTop", v)} />
+        <h3>{t("Windows")}</h3>
+        <Toggle label={t("Start with Windows")} checked={s.startWithWindows} onChange={(v) => set("startWithWindows", v)} />
+        <Toggle label={t("Start minimized")} hint={t("Start in the tray without showing this window")} checked={s.startMinimized} onChange={(v) => set("startMinimized", v)} />
+        <Toggle label={t("Minimize to tray")} hint={t("Closing or minimizing keeps VYBE running in the tray")} checked={s.minimizeToTray} onChange={(v) => set("minimizeToTray", v)} />
+        <Toggle label={t("Always on top")} hint={t("Keep this window above others")} checked={s.alwaysOnTop} onChange={(v) => set("alwaysOnTop", v)} />
       </section>
 
       <section className="card">
-        <h3>Appearance</h3>
+        <h3>{t("Appearance")}</h3>
         <div className="row">
-          <span className="row-label">Theme</span>
+          <span className="row-label">{t("Theme")}</span>
           <Segmented<Theme>
-            ariaLabel="Theme"
+            ariaLabel={t("Theme")}
             value={s.theme}
             onChange={(v) => set("theme", v)}
             options={[
-              { value: "graphite", label: "Graphite" },
-              { value: "oled", label: "OLED black" },
+              { value: "graphite", label: t("Graphite") },
+              { value: "oled", label: t("OLED black") },
             ]}
           />
         </div>
         <div className="row">
-          <span className="row-label">Accent</span>
-          <div className="swatches" role="radiogroup" aria-label="Accent color">
+          <span className="row-label">{t("Language")}</span>
+          <Segmented<Settings["language"]>
+            ariaLabel={t("Language")}
+            value={s.language}
+            onChange={(v) => set("language", v)}
+            options={[
+              { value: "auto", label: t("Auto") },
+              { value: "pl", label: "Polski" },
+              { value: "en", label: "English" },
+            ]}
+          />
+        </div>
+        <div className="row">
+          <span className="row-label">{t("Accent")}</span>
+          <div className="swatches" role="radiogroup" aria-label={t("Accent color")}>
             {ACCENTS.map((a) => (
               <button
                 key={a}
@@ -428,14 +439,11 @@ export function SettingsPage({
       <section className="card about">
         <div className="about-line">
           <span className="brand-mark sm">VYBE</span>
-          <span className="muted small">Version {payload.version}</span>
+          <span className="muted small">{t("Version {v}", { v: payload.version })}</span>
         </div>
-        <p className="row-hint block">
-          Music is streamed by YouTube Music itself. VYBE stores only settings, favorites, playlists and history locally in your
-          Windows profile — never audio.
-        </p>
+        <p className="row-hint block">{t("Music is streamed by YouTube Music itself. VYBE stores only settings, favorites, playlists and history locally in your Windows profile — never audio.")}        </p>
         <button className="btn sm ghost danger" onClick={() => api.quit()}>
-          Exit VYBE
+          {t("Exit VYBE")}
         </button>
       </section>
     </div>

@@ -210,6 +210,125 @@
     } catch (_) {}
   };
 
+  // ---- Lyrics: read YouTube Music's own "Lyrics" tab (only when VYBE asks) ----
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const playerTabs = () => Array.from(document.querySelectorAll('ytmusic-player-page tp-yt-paper-tab'));
+  const readLyricsPanel = () => {
+    // Static lyrics: a description shelf inside the player page's lyrics section.
+    const shelf = document.querySelector('ytmusic-player-page ytmusic-description-shelf-renderer');
+    const text = shelf && shelf.querySelector('.description');
+    if (text && text.innerText.trim()) {
+      const footer = shelf.querySelector('.footer');
+      return { status: 'ok', text: text.innerText.trim().slice(0, 20000), source: footer ? footer.innerText.trim().slice(0, 200) : null };
+    }
+    const msg = document.querySelector('ytmusic-player-page ytmusic-message-renderer');
+    if (msg && msg.offsetParent !== null && msg.innerText.trim()) return { status: 'none', text: null, source: null };
+    return null;
+  };
+  let lyricsBusy = false;
+  const fetchLyrics = async (videoId) => {
+    if (lyricsBusy) return;
+    lyricsBusy = true;
+    let result = { status: 'unavailable', text: null, source: null };
+    try {
+      const tabs = playerTabs();
+      const lyricsTab = tabs[1];
+      if (lyricsTab) {
+        const disabled = lyricsTab.hasAttribute('disabled') || lyricsTab.getAttribute('aria-disabled') === 'true';
+        if (disabled) {
+          result = { status: 'none', text: null, source: null };
+        } else {
+          const prev = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true' || t.classList.contains('iron-selected'));
+          lyricsTab.click();
+          for (let i = 0; i < 40; i++) {
+            await sleep(150);
+            const r = readLyricsPanel();
+            if (r) { result = r; break; }
+          }
+          // Put YouTube Music's side panel back the way it was.
+          if (prev >= 0 && prev !== 1 && tabs[prev]) tabs[prev].click();
+        }
+      }
+    } catch (_) {}
+    lyricsBusy = false;
+    const ipc = window.__TAURI_INTERNALS__;
+    if (ipc && typeof ipc.invoke === 'function') {
+      ipc.invoke('ytm_lyrics', { lyrics: { videoId, ...result } }).catch(() => {});
+    }
+  };
+
+  // ---- Playlist import: read the playlist page VYBE opened ----
+  const parseDuration = (s) => {
+    const parts = String(s || '').trim().split(':').map(Number);
+    if (!parts.length || parts.some((n) => !Number.isFinite(n))) return null;
+    return parts.reduce((acc, n) => acc * 60 + n, 0) || null;
+  };
+  // Only the playlist's own rows: YouTube Music also shows "Suggestions"
+  // (and other shelves) under your playlists with the same row element.
+  const PLAYLIST_ROWS = 'ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer';
+  const playlistRows = () => {
+    const own = document.querySelectorAll(PLAYLIST_ROWS);
+    return own.length ? own : document.querySelectorAll('ytmusic-responsive-list-item-renderer');
+  };
+  const readPlaylistItems = () => {
+    const out = [];
+    const seen = new Set();
+    for (const row of playlistRows()) {
+      const link = row.querySelector('.title-column a[href*="watch?v="], a[href*="watch?v="]');
+      const m = link && /[?&]v=([A-Za-z0-9_-]{6,20})/.exec(link.getAttribute('href') || '');
+      if (!m || seen.has(m[1])) continue;
+      seen.add(m[1]);
+      const titleEl = row.querySelector('.title-column .title') || link;
+      const cols = Array.from(row.querySelectorAll('.secondary-flex-columns yt-formatted-string'));
+      const img = row.querySelector('img');
+      const dur = row.querySelector('.fixed-columns yt-formatted-string, .fixed-column yt-formatted-string');
+      const src = img && img.src && img.src.startsWith('https://') ? img.src : null;
+      out.push({
+        videoId: m[1],
+        title: str(titleEl && titleEl.innerText),
+        artist: str(cols[0] && cols[0].innerText),
+        album: str(cols[1] && cols[1].innerText),
+        artwork: src ? src.slice(0, 2000) : null,
+        duration: parseDuration(dur && dur.innerText),
+      });
+      if (out.length >= 5000) break;
+    }
+    return out;
+  };
+  let importing = false;
+  const importPlaylist = async (listId) => {
+    if (importing) return;
+    importing = true;
+    let tracks = [];
+    try {
+      // Wait for the first rows, then scroll until no more rows load.
+      for (let i = 0; i < 60 && !document.querySelector('ytmusic-responsive-list-item-renderer'); i++) await sleep(250);
+      await sleep(500); // let the playlist shelf render before deciding which rows count
+      let stable = 0;
+      let last = -1;
+      for (let round = 0; round < 400 && stable < 4; round++) {
+        const rows = playlistRows();
+        if (rows.length) rows[rows.length - 1].scrollIntoView({ block: 'end' });
+        await sleep(700);
+        const n = playlistRows().length;
+        stable = n === last ? stable + 1 : 0;
+        last = n;
+        if (n >= 5000) break;
+      }
+      tracks = readPlaylistItems().filter((t) => t.title);
+    } catch (_) {}
+    const head = document.querySelector(
+      'ytmusic-responsive-header-renderer h1, ytmusic-responsive-header-renderer .title, ytmusic-detail-header-renderer .title, ytmusic-editable-playlist-detail-header-renderer .title',
+    );
+    importing = false;
+    window.scrollTo(0, 0);
+    const ipc = window.__TAURI_INTERNALS__;
+    if (ipc && typeof ipc.invoke === 'function') {
+      const debug = `own=${document.querySelectorAll(PLAYLIST_ROWS).length} all=${document.querySelectorAll('ytmusic-responsive-list-item-renderer').length}`;
+      ipc.invoke('ytm_import', { result: { listId, title: str(head && head.innerText), tracks, debug } }).catch(() => {});
+    }
+  };
+
   // Coalesce bursts of events (YouTube Music fires several per track change).
   let timer = 0;
   let pendingReason = 'event';
@@ -270,6 +389,12 @@
           else if (v) v.currentTime = Math.max(0, arg);
           break;
         }
+        case 'import-playlist':
+          if (typeof arg === 'string') importPlaylist(arg);
+          return;
+        case 'lyrics':
+          if (typeof arg === 'string') fetchLyrics(arg);
+          return;
         case 'repeat-set':
           if (['NONE', 'ALL', 'ONE'].includes(arg)) setRepeat(arg);
           return;

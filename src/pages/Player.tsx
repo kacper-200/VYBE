@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useRef, useState } from "react";
-import { api, type PlayerState } from "../lib/api";
-import { formatTime, usePosition } from "../lib/hooks";
+import { t, tMsg } from "../lib/i18n";
+import { api, EVT, type Lyrics, type PlayerState } from "../lib/api";
+import { formatTime, useEvent, usePosition } from "../lib/hooks";
 import { AddToPlaylist, Artwork, useAction } from "../components/ui";
 import {
   IconExternal,
@@ -86,8 +87,8 @@ function Volume({ p }: { p: PlayerState }) {
     <div className="volume">
       <button
         className="icon-btn sm"
-        aria-label={p.muted ? "Unmute" : "Mute"}
-        title={p.muted ? "Unmute" : "Mute"}
+        aria-label={p.muted ? t("Unmute") : t("Mute")}
+        title={p.muted ? t("Unmute") : t("Mute")}
         onClick={() => run(() => api.player("mute"))}
       >
         {p.muted || value === 0 ? <IconMute size={18} /> : <IconVolume size={18} level={value < 40 ? 1 : 2} />}
@@ -98,7 +99,7 @@ function Volume({ p }: { p: PlayerState }) {
         max={100}
         step={1}
         value={value}
-        aria-label="Volume"
+        aria-label={t("Volume")}
         onPointerDown={() => (dragging.current = true)}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
@@ -112,14 +113,48 @@ function Volume({ p }: { p: PlayerState }) {
   );
 }
 
+function LyricsPanel({ p }: { p: PlayerState }) {
+  const [lyrics, setLyrics] = useState<Lyrics | null>(null);
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    api.getLyrics().then(setLyrics).catch(() => {});
+  }, []);
+  useEvent<Lyrics | null>(EVT.lyrics, setLyrics);
+  if (!p.track) return null;
+  const mine = lyrics && lyrics.trackId === p.track.id ? lyrics : null;
+  let body: React.ReactNode;
+  if (p.source !== "embedded") body = <p className="muted small">{t("Lyrics are available with the YouTube Music source.")}</p>;
+  else if (!mine || mine.status === "loading") body = <p className="muted small">{t("Loading lyrics…")}</p>;
+  else if (mine.status === "none") body = <p className="muted small">{t("No lyrics for this track.")}</p>;
+  else if (mine.status === "unavailable" || !mine.text) body = <p className="muted small">{t("Couldn't load lyrics for this track.")}</p>;
+  else
+    body = (
+      <>
+        <pre className="lyrics-text">{mine.text}</pre>
+        {mine.source && <p className="lyrics-source">{mine.source}</p>}
+      </>
+    );
+  return (
+    <section className={`lyrics${open ? " is-open" : ""}`}>
+      <button className="lyrics-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span>{t("Lyrics")}</span>
+        <span className="lyrics-chevron" aria-hidden>
+          {open ? "▾" : "▸"}
+        </span>
+      </button>
+      {open && <div className="lyrics-body">{body}</div>}
+    </section>
+  );
+}
+
 export function StatusBanner({ p }: { p: PlayerState }) {
   const run = useAction();
   if (p.stillThere) {
     return (
       <div className="banner banner-warn">
-        <span>YouTube Music paused and is asking if you're still listening.</span>
+        <span>{t("YouTube Music paused and is asking if you're still listening.")}</span>
         <button className="btn sm" onClick={() => run(() => api.ytmStillThere())}>
-          Continue
+          {t("Continue")}
         </button>
       </div>
     );
@@ -127,9 +162,9 @@ export function StatusBanner({ p }: { p: PlayerState }) {
   if (p.needsAttention) {
     return (
       <div className="banner banner-warn">
-        <span>{p.detail ?? "YouTube Music needs your attention"}</span>
+        <span>{p.detail ? tMsg(p.detail) : t("YouTube Music needs your attention")}</span>
         <button className="btn sm" onClick={() => run(() => api.ytmShow())}>
-          Open
+          {t("Open")}
         </button>
       </div>
     );
@@ -137,9 +172,9 @@ export function StatusBanner({ p }: { p: PlayerState }) {
   if (p.source === "spotify" && p.connection === "no-session") {
     return (
       <div className="banner">
-        <span>{p.detail ?? "Spotify isn't running"}</span>
+        <span>{p.detail ? tMsg(p.detail) : t("Spotify isn't running")}</span>
         <button className="btn sm" onClick={() => run(() => api.openSpotify())}>
-          Open Spotify
+          {t("Open Spotify")}
         </button>
       </div>
     );
@@ -147,10 +182,10 @@ export function StatusBanner({ p }: { p: PlayerState }) {
   if (p.connection === "error") {
     return (
       <div className="banner banner-error">
-        <span>{p.detail ?? "Connection problem"}</span>
+        <span>{p.detail ? tMsg(p.detail) : t("Connection problem")}</span>
         {p.source === "embedded" && (
           <button className="btn sm" onClick={() => run(() => api.ytmReload())}>
-            <IconReload size={14} /> Retry
+            <IconReload size={14} /> {t("Retry")}
           </button>
         )}
       </div>
@@ -159,9 +194,9 @@ export function StatusBanner({ p }: { p: PlayerState }) {
   if (p.source === "embedded" && p.signedIn === false) {
     return (
       <div className="banner">
-        <span>Not signed in to YouTube Music.</span>
+        <span>{t("Not signed in to YouTube Music.")}</span>
         <button className="btn sm" onClick={() => run(() => api.ytmShow())}>
-          Sign in
+          {t("Sign in")}
         </button>
       </div>
     );
@@ -190,7 +225,7 @@ const Progress = memo(function Progress({ p }: { p: PlayerState }) {
         ref={bar}
         className={`progress${seekable ? " seekable" : ""}`}
         role="slider"
-        aria-label="Seek"
+        aria-label={t("Seek")}
         aria-valuemin={0}
         aria-valuemax={Math.round(dur ?? 0)}
         aria-valuenow={Math.round(shown)}
@@ -203,9 +238,9 @@ const Progress = memo(function Progress({ p }: { p: PlayerState }) {
         onPointerMove={(e) => drag !== null && setDrag(fromEvent(e.clientX))}
         onPointerUp={(e) => {
           if (drag === null) return;
-          const t = fromEvent(e.clientX);
+          const to = fromEvent(e.clientX);
           setDrag(null);
-          run(() => api.player("seek", t));
+          run(() => api.player("seek", to));
         }}
         onKeyDown={(e) => {
           if (!seekable) return;
@@ -224,37 +259,37 @@ const Progress = memo(function Progress({ p }: { p: PlayerState }) {
   );
 });
 
-export function PlayerPage({ p }: { p: PlayerState }) {
+export function PlayerPage({ p, showLyrics }: { p: PlayerState; showLyrics: boolean }) {
   const run = useAction();
-  const t = p.track;
+  const trk = p.track;
   const controllable = p.canControl;
 
   return (
     <div className="page player-page">
-      {t?.artwork && <div className="ambient" style={{ backgroundImage: `url("${t.artwork.replace(/"/g, "")}")` }} />}
+      {trk?.artwork && <div className="ambient" style={{ backgroundImage: `url("${trk.artwork.replace(/"/g, "")}")` }} />}
       <StatusBanner p={p} />
 
       <div className="hero">
         <div className={`hero-art${p.playing ? " is-playing" : ""}`}>
-          <Artwork src={t?.artwork} className="hero-img" />
+          <Artwork src={trk?.artwork} className="hero-img" />
         </div>
       </div>
 
       <div className="meta">
         <div className="meta-text">
-          <h1 className="title ellipsis" title={t?.title}>
-            {t?.title ?? (p.ad ? "Advertisement" : p.connection === "loading" ? "Connecting…" : "Nothing playing")}
+          <h1 className="title ellipsis" title={trk?.title}>
+            {trk?.title ?? (p.ad ? t("Advertisement") : p.connection === "loading" ? t("Connecting…") : t("Nothing playing"))}
           </h1>
-          <div className="artist ellipsis" title={t?.artist ?? undefined}>
-            {t ? [t.artist, t.album].filter(Boolean).join(" · ") || "Unknown artist" : emptyHint(p)}
+          <div className="artist ellipsis" title={trk?.artist ?? undefined}>
+            {trk ? [trk.artist, trk.album].filter(Boolean).join(" · ") || t("Unknown artist") : emptyHint(p)}
           </div>
         </div>
         <button
           className={`icon-btn fav${p.favorite ? " is-on" : ""}`}
-          aria-label={p.favorite ? "Remove from favorites" : "Add to favorites"}
+          aria-label={p.favorite ? t("Remove from favorites") : t("Add to favorites")}
           aria-pressed={p.favorite}
-          title="Favorite"
-          disabled={!t}
+          title={t("Favorite")}
+          disabled={!trk}
           onClick={() => run(() => api.toggleFavorite())}
         >
           <IconHeart filled={p.favorite} size={22} />
@@ -266,26 +301,26 @@ export function PlayerPage({ p }: { p: PlayerState }) {
       <div className="transport">
         <button
           className={`icon-btn repeat-btn${p.repeat && p.repeat !== "off" ? " is-on" : ""}`}
-          aria-label={p.repeat ? REPEAT_LABEL[p.repeat] : "Repeat (not supported by this player)"}
-          title={p.repeat ? `${REPEAT_LABEL[p.repeat]} · click to change` : "This player doesn't support repeat"}
+          aria-label={p.repeat ? t(REPEAT_LABEL[p.repeat]) : t("Repeat (not supported by this player)")}
+          title={p.repeat ? t("{mode} · click to change", { mode: t(REPEAT_LABEL[p.repeat]) }) : t("This player doesn't support repeat")}
           aria-pressed={!!p.repeat && p.repeat !== "off"}
           disabled={!p.repeat}
           onClick={() => run(() => api.player("repeat"))}
         >
           <IconRepeat size={20} one={p.repeat === "one"} />
         </button>
-        <button className="icon-btn lg" aria-label="Previous track" disabled={!controllable} onClick={() => run(() => api.player("previous"))}>
+        <button className="icon-btn lg" aria-label={t("Previous track")} disabled={!controllable} onClick={() => run(() => api.player("previous"))}>
           <IconPrev size={26} />
         </button>
         <button
           className="play-btn"
-          aria-label={p.playing ? "Pause" : "Play"}
+          aria-label={p.playing ? t("Pause") : t("Play")}
           disabled={!controllable}
           onClick={() => run(() => api.player("toggle"))}
         >
           {p.playing ? <IconPause size={28} /> : <IconPlay size={28} />}
         </button>
-        <button className="icon-btn lg" aria-label="Next track" disabled={!controllable} onClick={() => run(() => api.player("next"))}>
+        <button className="icon-btn lg" aria-label={t("Next track")} disabled={!controllable} onClick={() => run(() => api.player("next"))}>
           <IconNext size={26} />
         </button>
         <AddToPlaylist current />
@@ -296,14 +331,14 @@ export function PlayerPage({ p }: { p: PlayerState }) {
       <div className="player-foot">
         <span className={`dot conn-${p.connection}`} />
         <span className="ellipsis">
-          {p.source === "embedded" ? "YouTube Music" : (p.appName ?? "Windows media")}
+          {p.source === "embedded" ? t("YouTube Music") : (p.appName ?? t("Windows media"))}
           {" · "}
           {connLabel(p)}
         </span>
         {p.queue && (
-          <span className="chip" title="VYBE queue">
+          <span className="chip" title={t("VYBE queue")}>
             {p.queue.name} {p.queue.index + 1}/{p.queue.length}
-            <button className="chip-x" aria-label="Stop queue" onClick={() => run(() => api.clearQueue())}>
+            <button className="chip-x" aria-label={t("Stop queue")} onClick={() => run(() => api.clearQueue())}>
               ×
             </button>
           </span>
@@ -311,37 +346,38 @@ export function PlayerPage({ p }: { p: PlayerState }) {
         {(p.source === "embedded" || p.source === "spotify") && (
           <button
             className="icon-btn sm foot-open"
-            aria-label={p.source === "embedded" ? "Open YouTube Music window" : "Open Spotify"}
-            title={p.source === "embedded" ? "Open YouTube Music" : "Open Spotify"}
+            aria-label={p.source === "embedded" ? t("Open YouTube Music window") : t("Open Spotify")}
+            title={p.source === "embedded" ? t("Open YouTube Music") : t("Open Spotify")}
             onClick={() => run(() => (p.source === "embedded" ? api.ytmShow() : api.openSpotify()))}
           >
             <IconExternal size={15} />
           </button>
         )}
       </div>
+      {showLyrics && <LyricsPanel p={p} />}
     </div>
   );
 }
 
 function emptyHint(p: PlayerState) {
-  if (p.source === "spotify") return p.connection === "ready" ? "Pick something in Spotify or your library" : "";
-  if (p.ad) return "Your music continues after the ad";
-  if (p.source === "system") return p.detail ?? "Play something in YouTube Music";
-  if (p.connection === "ready") return "Pick something in YouTube Music or your library";
-  return p.detail ?? "";
+  if (p.source === "spotify") return p.connection === "ready" ? t("Pick something in Spotify or your library") : "";
+  if (p.ad) return t("Your music continues after the ad");
+  if (p.source === "system") return p.detail ? tMsg(p.detail) : t("Play something in YouTube Music");
+  if (p.connection === "ready") return t("Pick something in YouTube Music or your library");
+  return tMsg(p.detail);
 }
 
 export function connLabel(p: PlayerState) {
   switch (p.connection) {
     case "ready":
-      return p.playing ? "Playing" : "Connected";
+      return p.playing ? t("Playing") : t("Connected");
     case "loading":
-      return "Connecting";
+      return t("Connecting");
     case "no-session":
-      return "No media session";
+      return t("No media session");
     case "error":
-      return "Error";
+      return t("Error");
     default:
-      return "Disconnected";
+      return t("Disconnected");
   }
 }

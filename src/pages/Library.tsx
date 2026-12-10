@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { plural, t, tMsg } from "../lib/i18n";
 import {
   api,
   EVT,
   type FavoriteEntry,
+  type ImportStatus,
   type HistoryEntry,
   type PlayerState,
   type Playlist,
@@ -10,7 +12,7 @@ import {
   type Track,
 } from "../lib/api";
 import { useEvent } from "../lib/hooks";
-import { AddToPlaylist, Artwork, ConfirmButton, Segmented, useAction } from "../components/ui";
+import { AddToPlaylist, Artwork, ConfirmButton, Segmented, useAction, useToast } from "../components/ui";
 import {
   IconBack,
   IconDown,
@@ -24,6 +26,8 @@ import {
 } from "../components/Icons";
 
 type Tab = "favorites" | "playlists" | "history";
+
+const tracks = (n: number) => plural(n, "utwór", "utwory", "utworów", "track", "tracks");
 
 function useLibrary<T>(load: () => Promise<T>, initial: T, deps: unknown[] = []) {
   const [data, setData] = useState<T>(initial);
@@ -55,7 +59,7 @@ function TrackRow({
 }) {
   return (
     <li className={`track-row${active ? " is-active" : ""}`}>
-      <button className="track-main" onClick={onPlay} title={`Play ${track.title}`}>
+      <button className="track-main" onClick={onPlay} title={t("Play {title}", { title: track.title })}>
         <span className="track-art">
           <Artwork src={track.artwork} size={40} />
           <span className="track-play">
@@ -64,7 +68,7 @@ function TrackRow({
         </span>
         <span className="track-text">
           <span className="track-title ellipsis">{track.title}</span>
-          <span className="track-sub ellipsis">{sub ?? track.artist ?? "Unknown artist"}</span>
+          <span className="track-sub ellipsis">{sub ?? track.artist ?? t("Unknown artist")}</span>
         </span>
       </button>
       <span className="track-actions">{right}</span>
@@ -88,8 +92,8 @@ function SearchBar({ source }: { source: PlayerState["source"] }) {
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        placeholder={source === "spotify" ? "Search Spotify…" : "Search YouTube Music…"}
-        aria-label="Search"
+        placeholder={source === "spotify" ? t("Search Spotify…") : t("Search YouTube Music…")}
+        aria-label={t("Search")}
         maxLength={200}
       />
     </form>
@@ -99,21 +103,21 @@ function SearchBar({ source }: { source: PlayerState["source"] }) {
 function Favorites({ p }: { p: PlayerState }) {
   const { data, loading } = useLibrary<FavoriteEntry[]>(api.listFavorites, []);
   const run = useAction();
-  if (loading) return <div className="empty">Loading…</div>;
+  if (loading) return <div className="empty">{t("Loading…")}</div>;
   if (!data.length)
     return (
       <div className="empty">
         <IconHeart size={28} />
-        <p>No favorites yet.</p>
-        <p className="muted small">Tap the heart on the player or overlay to save a track.</p>
+        <p>{t("No favorites yet.")}</p>
+        <p className="muted small">{t("Tap the heart on the player or overlay to save a track.")}</p>
       </div>
     );
   return (
     <>
       <div className="list-head">
-        <span className="muted small">{data.length} tracks</span>
+        <span className="muted small">{tracks(data.length)}</span>
         <button className="btn sm primary" onClick={() => run(() => api.playFavorites(0))}>
-          <IconPlay size={14} /> Play all
+          <IconPlay size={14} /> {t("Play all")}
         </button>
       </div>
       <ul className="track-list">
@@ -128,8 +132,8 @@ function Favorites({ p }: { p: PlayerState }) {
                 <AddToPlaylist track={f.track} compact />
                 <button
                   className="icon-btn sm fav is-on"
-                  aria-label="Remove from favorites"
-                  title="Remove from favorites"
+                  aria-label={t("Remove from favorites")}
+                  title={t("Remove from favorites")}
                   onClick={() => run(() => api.removeFavorite(f.track.id))}
                 >
                   <IconHeart filled size={16} />
@@ -152,7 +156,7 @@ function PlaylistDetail({ pl, p, onBack }: { pl: Playlist; p: PlayerState; onBac
   return (
     <div className="pl-detail">
       <div className="pl-header">
-        <button className="icon-btn" aria-label="Back to playlists" onClick={onBack}>
+        <button className="icon-btn" aria-label={t("Back to playlists")} onClick={onBack}>
           <IconBack size={20} />
         </button>
         {renaming ? (
@@ -164,38 +168,38 @@ function PlaylistDetail({ pl, p, onBack }: { pl: Playlist; p: PlayerState; onBac
               if (ok !== undefined) setRenaming(false);
             }}
           >
-            <input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} aria-label="Playlist name" />
+            <input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} aria-label={t("Playlist name")} />
             <button className="btn sm primary" type="submit">
-              Save
+              {t("Save")}
             </button>
           </form>
         ) : (
           <h2 className="ellipsis">{name}</h2>
         )}
         {!renaming && (
-          <button className="icon-btn sm" aria-label="Rename playlist" title="Rename" onClick={() => setRenaming(true)}>
+          <button className="icon-btn sm" aria-label={t("Rename playlist")} title={t("Rename")} onClick={() => setRenaming(true)}>
             <IconEdit size={16} />
           </button>
         )}
         <ConfirmButton
           className="icon-btn sm danger"
-          title="Delete playlist"
-          confirmText="Delete?"
-          onConfirm={() => run(() => api.deletePlaylist(pl.id), "Playlist deleted").then(onBack)}
+          title={t("Delete playlist")}
+          confirmText={t("Delete?")}
+          onConfirm={() => run(() => api.deletePlaylist(pl.id), t("Playlist deleted")).then(onBack)}
         >
           <IconTrash size={16} />
         </ConfirmButton>
       </div>
       <div className="list-head">
-        <span className="muted small">{data.length} tracks</span>
+        <span className="muted small">{tracks(data.length)}</span>
         <button className="btn sm primary" disabled={!data.length} onClick={() => run(() => api.playPlaylist(pl.id, 0))}>
-          <IconPlay size={14} /> Play
+          <IconPlay size={14} /> {t("Play")}
         </button>
       </div>
       {data.length === 0 ? (
         <div className="empty">
-          <p>This playlist is empty.</p>
-          <p className="muted small">Use the + list button on the player, favorites or history to add tracks.</p>
+          <p>{t("This playlist is empty.")}</p>
+          <p className="muted small">{t("Use the + list button on the player, favorites or history to add tracks.")}</p>
         </div>
       ) : (
         <ul className="track-list">
@@ -209,7 +213,7 @@ function PlaylistDetail({ pl, p, onBack }: { pl: Playlist; p: PlayerState; onBac
                 <>
                   <button
                     className="icon-btn sm"
-                    aria-label="Move up"
+                    aria-label={t("Move up")}
                     disabled={i === 0}
                     onClick={() => run(() => api.movePlaylistEntry(pl.id, e.entryId, -1))}
                   >
@@ -217,7 +221,7 @@ function PlaylistDetail({ pl, p, onBack }: { pl: Playlist; p: PlayerState; onBac
                   </button>
                   <button
                     className="icon-btn sm"
-                    aria-label="Move down"
+                    aria-label={t("Move down")}
                     disabled={i === data.length - 1}
                     onClick={() => run(() => api.movePlaylistEntry(pl.id, e.entryId, 1))}
                   >
@@ -225,7 +229,7 @@ function PlaylistDetail({ pl, p, onBack }: { pl: Playlist; p: PlayerState; onBac
                   </button>
                   <button
                     className="icon-btn sm"
-                    aria-label="Remove from playlist"
+                    aria-label={t("Remove from playlist")}
                     onClick={() => run(() => api.removeFromPlaylist(pl.id, e.entryId))}
                   >
                     <IconTrash size={16} />
@@ -237,6 +241,62 @@ function PlaylistDetail({ pl, p, onBack }: { pl: Playlist; p: PlayerState; onBac
         </ul>
       )}
     </div>
+  );
+}
+
+function ImportForm({ onDone }: { onDone: (playlistId: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const [url, setUrl] = useState("");
+  const [running, setRunning] = useState(false);
+  const toast = useToast();
+  const run = useAction();
+  useEvent<ImportStatus>(EVT.import, (s) => {
+    if (s.state === "running") setRunning(true);
+    else {
+      setRunning(false);
+      if (s.state === "done") {
+        toast(t("Imported {n} into “{name}”", { n: tracks(s.count), name: s.name }));
+        setUrl("");
+        setOpen(false);
+        onDone(s.playlistId);
+      } else toast(tMsg(s.error), "error");
+    }
+  });
+  if (!open)
+    return (
+      <button className="btn sm ghost import-btn" onClick={() => setOpen(true)}>
+        {t("Import from YouTube Music")}
+      </button>
+    );
+  return (
+    <form
+      className="import-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (url.trim()) run(() => api.importPlaylist(url));
+      }}
+    >
+      <p className="row-hint">{t("Paste a YouTube Music playlist link. Private playlists need you signed in to YouTube Music in VYBE.")}</p>
+      <div className="new-pl">
+        <input
+          autoFocus
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://music.youtube.com/playlist?list=…"
+          aria-label={t("Playlist link")}
+          disabled={running}
+        />
+        <button className="btn sm primary" type="submit" disabled={!url.trim() || running}>
+          {running ? t("Importing…") : t("Import")}
+        </button>
+      </div>
+      {running && <p className="muted small">{t("Reading the playlist — long playlists can take a minute. Your music keeps playing.")}</p>}
+      {!running && (
+        <button type="button" className="btn sm ghost" onClick={() => setOpen(false)}>
+          {t("Cancel")}
+        </button>
+      )}
+    </form>
   );
 }
 
@@ -259,17 +319,18 @@ function Playlists({ p }: { p: PlayerState }) {
           if (id !== undefined) setName("");
         }}
       >
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New playlist name" maxLength={80} aria-label="New playlist name" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("New playlist name")} maxLength={80} aria-label={t("New playlist name")} />
         <button className="btn sm primary" type="submit" disabled={!name.trim()}>
-          <IconPlus size={14} /> Create
+          <IconPlus size={14} /> {t("Create")}
         </button>
       </form>
+      <ImportForm onDone={(id) => setOpenId(id)} />
       {loading ? (
-        <div className="empty">Loading…</div>
+        <div className="empty">{t("Loading…")}</div>
       ) : data.length === 0 ? (
         <div className="empty">
-          <p>No playlists yet.</p>
-          <p className="muted small">Create one above, then add tracks from the player.</p>
+          <p>{t("No playlists yet.")}</p>
+          <p className="muted small">{t("Create one above, then add tracks from the player.")}</p>
         </div>
       ) : (
         <ul className="pl-grid">
@@ -279,7 +340,7 @@ function Playlists({ p }: { p: PlayerState }) {
                 <Artwork src={pl.artwork} className="pl-art" />
                 <span className="pl-name ellipsis">{pl.name}</span>
                 <span className="muted small">
-                  {pl.trackCount} {pl.trackCount === 1 ? "track" : "tracks"}
+                  {tracks(pl.trackCount)}
                 </span>
               </button>
             </li>
@@ -292,28 +353,28 @@ function Playlists({ p }: { p: PlayerState }) {
 
 function timeAgo(ms: number) {
   const s = Math.max(0, (Date.now() - ms) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 60) return t("just now");
+  if (s < 3600) return t("{n} min ago", { n: Math.floor(s / 60) });
+  if (s < 86400) return t("{n} h ago", { n: Math.floor(s / 3600) });
   return new Date(ms).toLocaleDateString();
 }
 
 function History({ p }: { p: PlayerState }) {
   const { data, loading } = useLibrary<HistoryEntry[]>(() => api.listHistory(150), []);
   const run = useAction();
-  if (loading) return <div className="empty">Loading…</div>;
+  if (loading) return <div className="empty">{t("Loading…")}</div>;
   if (!data.length)
     return (
       <div className="empty">
-        <p>No playback history yet.</p>
+        <p>{t("No playback history yet.")}</p>
       </div>
     );
   return (
     <>
       <div className="list-head">
-        <span className="muted small">Recently played</span>
-        <ConfirmButton className="btn sm ghost" confirmText="Clear all?" onConfirm={() => run(() => api.clearHistory())}>
-          Clear
+        <span className="muted small">{t("Recently played")}</span>
+        <ConfirmButton className="btn sm ghost" confirmText={t("Clear all?")} onConfirm={() => run(() => api.clearHistory())}>
+          {t("Clear")}
         </ConfirmButton>
       </div>
       <ul className="track-list">
@@ -322,7 +383,7 @@ function History({ p }: { p: PlayerState }) {
             key={h.id}
             track={h.track}
             active={p.track?.id === h.track.id}
-            sub={`${h.track.artist ?? "Unknown artist"} · ${timeAgo(h.playedAt)}`}
+            sub={`${h.track.artist ?? t("Unknown artist")} · ${timeAgo(h.playedAt)}`}
             onPlay={() => run(() => api.playTrack(h.track))}
             right={<AddToPlaylist track={h.track} compact />}
           />
@@ -338,13 +399,13 @@ export function LibraryPage({ p }: { p: PlayerState }) {
     <div className="page library-page">
       <SearchBar source={p.source} />
       <Segmented<Tab>
-        ariaLabel="Library section"
+        ariaLabel={t("Library section")}
         value={tab}
         onChange={setTab}
         options={[
-          { value: "favorites", label: "Favorites" },
-          { value: "playlists", label: "Playlists" },
-          { value: "history", label: "History" },
+          { value: "favorites", label: t("Favorites") },
+          { value: "playlists", label: t("Playlists") },
+          { value: "history", label: t("History") },
         ]}
       />
       <div className="library-body">

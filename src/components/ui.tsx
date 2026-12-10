@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { t, tMsg } from "../lib/i18n";
 import { api, errorText, type Playlist, type Track } from "../lib/api";
 import { IconDisc, IconListAdd, IconPlus } from "./Icons";
 
@@ -39,7 +40,7 @@ export function useAction() {
         if (ok) toast(ok);
         return r;
       } catch (e) {
-        toast(errorText(e), "error");
+        toast(tMsg(errorText(e)), "error");
         return undefined;
       }
     },
@@ -157,7 +158,7 @@ export function AddToPlaylist({ track, current, compact }: { track?: Track; curr
   const add = async (id: number, plName: string) => {
     await run(
       () => (current || !track ? api.addCurrentToPlaylist(id) : api.addToPlaylist(id, track)),
-      `Added to ${plName}`,
+      t("Added to {name}", { name: plName }),
     );
     setOpen(false);
   };
@@ -175,8 +176,8 @@ export function AddToPlaylist({ track, current, compact }: { track?: Track; curr
     <div className="popover-anchor" ref={ref}>
       <button
         className={compact ? "icon-btn sm" : "icon-btn"}
-        title="Add to playlist"
-        aria-label="Add to playlist"
+        title={t("Add to playlist")}
+        aria-label={t("Add to playlist")}
         aria-expanded={open}
         disabled={!current && !track}
         onClick={() => setOpen((o) => !o)}
@@ -185,9 +186,9 @@ export function AddToPlaylist({ track, current, compact }: { track?: Track; curr
       </button>
       {open && (
         <div className="popover" role="menu">
-          <div className="popover-title">Add to playlist</div>
+          <div className="popover-title">{t("Add to playlist")}</div>
           <div className="popover-list">
-            {lists.length === 0 && <div className="muted small pad">No playlists yet</div>}
+            {lists.length === 0 && <div className="muted small pad">{t("No playlists yet")}</div>}
             {lists.map((p) => (
               <button key={p.id} role="menuitem" className="popover-item" onClick={() => add(p.id, p.name)}>
                 <span className="ellipsis">{p.name}</span>
@@ -205,11 +206,11 @@ export function AddToPlaylist({ track, current, compact }: { track?: Track; curr
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="New playlist…"
+              placeholder={t("New playlist…")}
               maxLength={80}
-              aria-label="New playlist name"
+              aria-label={t("New playlist name")}
             />
-            <button type="submit" className="icon-btn sm" aria-label="Create playlist" disabled={!name.trim()}>
+            <button type="submit" className="icon-btn sm" aria-label={t("Create playlist")} disabled={!name.trim()}>
               <IconPlus size={16} />
             </button>
           </form>
@@ -223,7 +224,7 @@ export function AddToPlaylist({ track, current, compact }: { track?: Track; curr
 export function ConfirmButton({
   onConfirm,
   children,
-  confirmText = "Confirm?",
+  confirmText,
   className = "btn ghost danger",
   title,
 }: {
@@ -251,7 +252,7 @@ export function ConfirmButton({
         } else setArmed(true);
       }}
     >
-      {armed ? confirmText : children}
+      {armed ? (confirmText ?? t("Confirm?")) : children}
     </button>
   );
 }

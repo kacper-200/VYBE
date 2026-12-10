@@ -214,6 +214,16 @@ p { margin: 0; }
   background: linear-gradient(90deg, var(--accent) var(--fill), var(--bg-3) var(--fill));
 }
 
+/* ============ lyrics ============ */
+.lyrics { margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-1); }
+.lyrics-head { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; font-weight: 650; font-size: 12.5px; color: var(--text-2); }
+.lyrics-head:hover { color: var(--text); }
+.lyrics-body { padding: 0 12px 12px; max-height: 260px; overflow-y: auto; }
+.lyrics-body::-webkit-scrollbar { width: 6px; }
+.lyrics-body::-webkit-scrollbar-thumb { background: var(--bg-3); border-radius: 6px; }
+.lyrics-text { margin: 0; font-family: var(--font); font-size: 13px; line-height: 1.65; white-space: pre-wrap; color: var(--text); user-select: text; }
+.lyrics-source { margin-top: 10px; font-size: 11px; color: var(--muted); }
+
 /* ============ popover ============ */
 .popover-anchor { position: relative; }
 .popover {
@@ -272,6 +282,11 @@ p { margin: 0; }
 .pl-header { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; }
 .pl-header h2 { flex: 1; font-size: 17px; }
 .rename { flex: 1; display: flex; gap: 6px; }
+
+.import-btn { margin: -4px 0 12px; }
+.import-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-1); }
+.import-form .new-pl { margin: 0; }
+.import-form > .btn { align-self: flex-start; }
 
 /* ============ settings ============ */
 .settings-page { display: flex; flex-direction: column; gap: 12px; }

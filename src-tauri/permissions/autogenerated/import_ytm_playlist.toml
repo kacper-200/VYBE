@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-import-ytm-playlist"
+description = "Enables the import_ytm_playlist command without any pre-configured scope."
+commands.allow = ["import_ytm_playlist"]
+
+[[permission]]
+identifier = "deny-import-ytm-playlist"
+description = "Denies the import_ytm_playlist command without any pre-configured scope."
+commands.deny = ["import_ytm_playlist"]

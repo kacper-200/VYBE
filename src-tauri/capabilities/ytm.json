@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/remote-schema.json",
   "identifier": "ytm-bridge",
   "description": "The official music.youtube.com page may only report playback state",
-  "windows": ["ytm"],
+  "windows": ["ytm", "ytm-import"],
   "remote": { "urls": ["https://music.youtube.com/*"] },
-  "permissions": ["allow-ytm-report"]
+  "permissions": ["allow-ytm-report", "allow-ytm-lyrics", "allow-ytm-import"]
 }

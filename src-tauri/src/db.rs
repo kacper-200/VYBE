@@ -356,6 +356,38 @@ impl Db {
         self.touch_playlist(id)
     }
 
+    /// Append many tracks at once (playlist import), in one transaction.
+    pub fn add_many_to_playlist(&mut self, id: i64, tracks: &[Track]) -> AppResult<()> {
+        let tx = self.conn.transaction()?;
+        let start: i64 = tx.query_row(
+            "SELECT COALESCE(MAX(position) + 1, 0) FROM playlist_tracks WHERE playlist_id = ?1",
+            params![id],
+            |r| r.get(0),
+        )?;
+        let now = now_ms();
+        for (i, t) in tracks.iter().enumerate() {
+            tx.execute(
+                "INSERT INTO tracks(id, video_id, title, artist, album, artwork, duration, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(id) DO UPDATE SET
+                   title = excluded.title,
+                   artist = COALESCE(excluded.artist, tracks.artist),
+                   album = COALESCE(excluded.album, tracks.album),
+                   artwork = COALESCE(excluded.artwork, tracks.artwork),
+                   duration = COALESCE(excluded.duration, tracks.duration),
+                   updated_at = excluded.updated_at",
+                params![t.id, t.video_id, t.title, t.artist, t.album, t.artwork, t.duration, now],
+            )?;
+            tx.execute(
+                "INSERT INTO playlist_tracks(playlist_id, track_id, position, added_at) VALUES (?1, ?2, ?3, ?4)",
+                params![id, t.id, start + i as i64, now],
+            )?;
+        }
+        tx.execute("UPDATE playlists SET updated_at = ?1 WHERE id = ?2", params![now, id])?;
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn remove_from_playlist(&self, id: i64, entry_id: i64) -> AppResult<()> {
         self.conn.execute(
             "DELETE FROM playlist_tracks WHERE id = ?1 AND playlist_id = ?2",
@@ -575,6 +607,17 @@ mod tests {
         db.delete_playlist(id).unwrap();
         assert!(db.list_playlists().unwrap().is_empty());
         assert!(db.add_to_playlist(id, &track("z")).is_err());
+    }
+
+    #[test]
+    fn bulk_import_keeps_order() {
+        let mut db = Db::open_in_memory().unwrap();
+        let id = db.create_playlist("Imported").unwrap();
+        let ts: Vec<Track> = ["a", "b", "c"].iter().map(|i| track(i)).collect();
+        db.add_many_to_playlist(id, &ts).unwrap();
+        let e = db.playlist_tracks(id).unwrap();
+        assert_eq!(e.iter().map(|e| e.track.id.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
+        assert_eq!(db.list_playlists().unwrap()[0].track_count, 3);
     }
 
     #[test]
