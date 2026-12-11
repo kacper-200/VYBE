@@ -50,6 +50,20 @@ pub enum OverlayMode {
     Passive,
 }
 
+/// When the overlay is on screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum OverlayDisplay {
+    /// Shown until hidden (shortcut / tray / settings).
+    #[default]
+    Always,
+    /// Hidden; pops up for a few seconds when the track changes. The
+    /// shortcut still pins it on screen (`visible`).
+    Popup,
+}
+
+pub const POPUP_SECONDS: (u32, u32) = (2, 15);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct OverlaySettings {
@@ -64,6 +78,8 @@ pub struct OverlaySettings {
     pub mode: OverlayMode,
     pub show_connection: bool,
     pub show_progress: bool,
+    pub display: OverlayDisplay,
+    pub popup_seconds: u32,
 }
 
 impl Default for OverlaySettings {
@@ -79,6 +95,8 @@ impl Default for OverlaySettings {
             mode: OverlayMode::Interactive,
             show_connection: true,
             show_progress: true,
+            display: OverlayDisplay::Always,
+            popup_seconds: 5,
         }
     }
 }
@@ -206,6 +224,7 @@ impl Settings {
             self.overlay.opacity = 0.92;
         }
         self.overlay.opacity = self.overlay.opacity.clamp(0.2, 1.0);
+        self.overlay.popup_seconds = self.overlay.popup_seconds.clamp(POPUP_SECONDS.0, POPUP_SECONDS.1);
         self.volume = self.volume.filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 100.0));
         if !["auto", "en", "pl"].contains(&self.language.as_str()) {
             self.language = "auto".into();

@@ -307,4 +307,15 @@ export const PL: Record<string, string> = {
   "Your library file was damaged and no backup was available, so VYBE started with an empty library. The damaged file was kept next to it.":
     "Plik biblioteki był uszkodzony, a kopii zapasowej nie było, więc VYBE wystartowała z pustą biblioteką. Uszkodzony plik został zachowany obok.",
   "Couldn't load stats: {error}": "Nie udało się wczytać statystyk: {error}",
+  // overlay pop-up
+  Show: "Pokazywanie",
+  "Pops up for a moment when the track changes": "Pojawia się na chwilę przy zmianie utworu",
+  "Stays on screen until you hide it": "Zostaje na ekranie, dopóki go nie ukryjesz",
+  "When to show the overlay": "Kiedy pokazywać overlay",
+  Always: "Zawsze",
+  "On track change": "Przy zmianie utworu",
+  "Pop-up time": "Czas pokazywania",
+  "{n} s": "{n} s",
+  "Pinned on screen": "Przypięty na ekranie",
+  "Shortcut {key} keeps it on screen until pressed again": "Skrót {key} zostawia go na ekranie do ponownego naciśnięcia",
 };

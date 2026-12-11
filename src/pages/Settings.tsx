@@ -4,6 +4,7 @@ import {
   api,
   errorText,
   type Accent,
+  type OverlayDisplay,
   type OverlayMode,
   type OverlayPosition,
   type OverlaySize,
@@ -143,6 +144,9 @@ export function SettingsPage({
   const run = useAction();
   const [opacity, setOpacity] = useState(s.overlay.opacity);
   useEffect(() => setOpacity(s.overlay.opacity), [s.overlay.opacity]);
+  const [popupSec, setPopupSec] = useState(s.overlay.popupSeconds);
+  useEffect(() => setPopupSec(s.overlay.popupSeconds), [s.overlay.popupSeconds]);
+  const popupTimer = useRef(0);
   const opacityTimer = useRef<number>(0);
   const initialHw = useRef(s.hardwareAcceleration);
 
@@ -220,9 +224,57 @@ export function SettingsPage({
         </div>
         <p className="row-hint block">{t("A small always-on-top window. Works over windowed and borderless-fullscreen games; exclusive fullscreen games may draw over it. No game hooking or injection.")}        </p>
         <fieldset disabled={!s.overlay.enabled} className="fieldset">
+          <div className="row">
+            <span className="row-text">
+              <span className="row-label">{t("Show")}</span>
+              <span className="row-hint">
+                {s.overlay.display === "popup"
+                  ? t("Pops up for a moment when the track changes")
+                  : t("Stays on screen until you hide it")}
+              </span>
+            </span>
+            <Segmented<OverlayDisplay>
+              ariaLabel={t("When to show the overlay")}
+              value={s.overlay.display}
+              onChange={(v) =>
+                // Pop-up mode starts unpinned; "always" starts visible.
+                save({ ...s, overlay: { ...s.overlay, display: v, visible: v === "always" } })
+              }
+              options={[
+                { value: "always", label: t("Always") },
+                { value: "popup", label: t("On track change") },
+              ]}
+            />
+          </div>
+          {s.overlay.display === "popup" && (
+            <div className="row">
+              <span className="row-label">{t("Pop-up time")}</span>
+              <span className="slider-wrap">
+                <input
+                  type="range"
+                  min={2}
+                  max={15}
+                  step={1}
+                  value={popupSec}
+                  aria-label={t("Pop-up time")}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setPopupSec(v);
+                    window.clearTimeout(popupTimer.current);
+                    popupTimer.current = window.setTimeout(() => setOverlay("popupSeconds", v), 180);
+                  }}
+                />
+                <span className="slider-val">{t("{n} s", { n: popupSec })}</span>
+              </span>
+            </div>
+          )}
           <Toggle
-            label={t("Visible now")}
-            hint={t("Shortcut: {key}", { key: s.shortcuts.toggleOverlay || t("none") })}
+            label={s.overlay.display === "popup" ? t("Pinned on screen") : t("Visible now")}
+            hint={
+              s.overlay.display === "popup"
+                ? t("Shortcut {key} keeps it on screen until pressed again", { key: s.shortcuts.toggleOverlay || t("none") })
+                : t("Shortcut: {key}", { key: s.shortcuts.toggleOverlay || t("none") })
+            }
             checked={s.overlay.enabled && overlayVisible}
             onChange={(v) => run(() => api.overlaySetVisible(v))}
           />

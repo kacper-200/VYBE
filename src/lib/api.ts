@@ -7,6 +7,7 @@ export type Source = "embedded" | "system" | "spotify";
 export type OverlayPosition = "top-left" | "top-right" | "bottom-left" | "bottom-right" | "custom";
 export type OverlaySize = "compact" | "normal" | "large";
 export type OverlayMode = "interactive" | "passive";
+export type OverlayDisplay = "always" | "popup";
 export type Theme = "graphite" | "oled";
 export type Accent = "violet" | "blue" | "rose" | "emerald" | "amber";
 
@@ -21,6 +22,8 @@ export interface OverlaySettings {
   mode: OverlayMode;
   showConnection: boolean;
   showProgress: boolean;
+  display: OverlayDisplay;
+  popupSeconds: number;
 }
 
 export interface Shortcuts {
@@ -231,6 +234,7 @@ export const EVT = {
   library: "vybe://library",
   navigate: "vybe://navigate",
   overlayVisible: "vybe://overlay-visible",
+  overlayPopup: "vybe://overlay-popup",
   update: "vybe://update",
   lyrics: "vybe://lyrics",
   import: "vybe://import",

@@ -793,6 +793,17 @@ mod tests {
     }
 
     #[test]
+    fn overlay_popup_settings() {
+        // Settings saved by 1.1.1 and older have no display mode.
+        let old: Settings = serde_json::from_str(r#"{"overlay":{"enabled":true}}"#).unwrap();
+        assert_eq!(old.overlay.display, crate::settings::OverlayDisplay::Always);
+        assert_eq!(old.overlay.popup_seconds, 5);
+        let mut s = Settings::default();
+        s.overlay.popup_seconds = 999;
+        assert_eq!(s.sanitize().overlay.popup_seconds, 15);
+    }
+
+    #[test]
     fn favorites() {
         let db = Db::open_in_memory().unwrap();
         let t = track("abc");

@@ -61,3 +61,16 @@ button:disabled { opacity: 0.35; cursor: default; }
 .ov-large .ov-btn { width: 34px; height: 34px; }
 .ov-large .ov-play { width: 40px; height: 40px; }
 .ov-state { flex: none; width: 22px; display: grid; place-items: center; color: var(--accent-2); }
+
+/* Pop-up mode: slide in, hold, fade out (duration set from Rust). */
+.ov-wrap, .ov-pop { height: 100%; width: 100%; }
+.ov-pop { animation: ov-pop linear both; }
+@keyframes ov-pop {
+  0% { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  5% { opacity: 1; transform: none; }
+  90% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ov-pop { animation: none; }
+}

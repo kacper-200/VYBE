@@ -8,11 +8,18 @@ use tauri::{
 };
 
 use crate::error::{AppResult, LockExt};
-use crate::settings::{OverlayMode, OverlayPosition, OverlaySettings};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use crate::settings::{OverlayDisplay, OverlayMode, OverlayPosition, OverlaySettings};
 use crate::AppState;
 
 pub const LABEL: &str = "overlay";
 const MARGIN: f64 = 18.0;
+/// Tells the overlay page a pop-up started (payload: duration in ms).
+pub const EVT_POPUP: &str = "vybe://overlay-popup";
+/// Bumped by every pop-up, so only the latest one hides the window.
+static POPUP_GEN: AtomicU64 = AtomicU64::new(0);
 
 pub fn window(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window(LABEL)
@@ -154,6 +161,44 @@ pub fn is_shown(app: &AppHandle) -> bool {
         (s.overlay.enabled, s.overlay.visible)
     };
     enabled && visible && window(app).is_some()
+}
+
+/// "On track change" mode: show the overlay for a few seconds without
+/// taking focus, unless it is pinned on screen anyway.
+pub fn popup(app: &AppHandle) {
+    let o = app.state::<AppState>().settings.lock_safe().overlay.clone();
+    if !o.enabled || o.visible || o.display != OverlayDisplay::Popup {
+        return;
+    }
+    let Some(win) = window(app) else { return };
+    let ms = u64::from(o.popup_seconds) * 1000;
+    let generation = POPUP_GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    #[cfg(debug_assertions)]
+    eprintln!("[vybe] overlay popup {ms} ms");
+    let _ = app.emit_to(LABEL, EVT_POPUP, ms);
+    if let Err(e) = show_without_focus(&win) {
+        eprintln!("[vybe] overlay popup: {e}");
+        return;
+    }
+    let app = app.clone();
+    let _ = std::thread::Builder::new()
+        .name("vybe-overlay-popup".into())
+        .spawn(move || {
+            std::thread::sleep(Duration::from_millis(ms));
+            if POPUP_GEN.load(Ordering::SeqCst) != generation {
+                return; // a newer pop-up owns the window now
+            }
+            let o = app.state::<AppState>().settings.lock_safe().overlay.clone();
+            // Pinned meanwhile (shortcut) or mode changed: leave it to `apply`.
+            if o.visible || o.display != OverlayDisplay::Popup {
+                return;
+            }
+            if let Some(w) = window(&app) {
+                #[cfg(debug_assertions)]
+                eprintln!("[vybe] overlay popup hidden");
+                let _ = hide(&w);
+            }
+        });
 }
 
 /// Toggle visibility (global shortcut / tray). Enables the overlay if needed.

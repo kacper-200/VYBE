@@ -217,6 +217,7 @@ pub fn update(app: &AppHandle, f: impl FnOnce(&mut PlayerState)) {
         }
         (p.clone(), changed_track.then(|| p.track.clone()).flatten())
     };
+    let popup = new_track.is_some() && !snapshot.ad;
     if let Some(t) = new_track {
         if let Err(e) = state.db.lock_safe().add_history(&t) {
             eprintln!("[vybe] history: {e}");
@@ -231,6 +232,9 @@ pub fn update(app: &AppHandle, f: impl FnOnce(&mut PlayerState)) {
         }
     }
     broadcast(app, &snapshot);
+    if popup {
+        crate::overlay::popup(app);
+    }
 }
 
 pub fn broadcast(app: &AppHandle, s: &PlayerState) {

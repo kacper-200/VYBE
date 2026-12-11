@@ -56,6 +56,14 @@ function Overlay() {
   }, []);
   useEvent<PlayerState>(EVT.player, setP);
   useEvent<SettingsPayload>(EVT.settings, setS);
+  // Pop-up mode: fade in, hold, fade out over the time Rust shows the window.
+  const [pop, setPop] = useState<{ key: number; ms: number } | null>(null);
+  const popTimer = useRef(0);
+  useEvent<number>(EVT.overlayPopup, (ms) => {
+    setPop({ key: Date.now(), ms });
+    window.clearTimeout(popTimer.current);
+    popTimer.current = window.setTimeout(() => setPop(null), ms);
+  });
 
   const accent = s?.settings.accent ?? "violet";
   useEffect(() => {
@@ -67,11 +75,18 @@ function Overlay() {
   const o = s.settings.overlay;
   const interactive = o.mode === "interactive";
   const trk = p.track;
+  // A pinned overlay never fades out.
+  const popping = pop && !o.visible;
   const cmd = (fn: () => Promise<unknown>) => () => {
     fn().catch(() => {});
   };
 
   return (
+    <div
+      key={popping ? pop.key : "static"}
+      className={popping ? "ov-pop" : "ov-wrap"}
+      style={popping ? ({ animationDuration: `${pop.ms}ms` } as React.CSSProperties) : undefined}
+    >
     <div
       className={`ov ov-${o.size}${interactive ? " is-interactive" : " is-passive"}`}
       style={{ opacity: o.opacity }}
@@ -164,6 +179,7 @@ function Overlay() {
           {p.playing ? <IconPlay size={14} /> : <IconPause size={14} />}
         </div>
       )}
+    </div>
     </div>
   );
 }
