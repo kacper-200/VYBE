@@ -318,4 +318,13 @@ export const PL: Record<string, string> = {
   "{n} s": "{n} s",
   "Pinned on screen": "Przypięty na ekranie",
   "Shortcut {key} keeps it on screen until pressed again": "Skrót {key} zostawia go na ekranie do ponownego naciśnięcia",
+  // layouts
+  Layout: "Układ",
+  Standard: "Standardowy",
+  Wide: "Szeroki",
+  "Two columns": "Dwie kolumny",
+  "Compact window, tabs at the bottom": "Wąskie okno, zakładki na dole",
+  "Side menu and a now-playing bar": "Menu z boku i pasek „teraz gra”",
+  "Player left, library right": "Odtwarzacz z lewej, biblioteka z prawej",
+  "Now playing": "Teraz gra",
 };

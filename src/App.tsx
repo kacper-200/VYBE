@@ -9,6 +9,7 @@ import { SettingsPage } from "./pages/Settings";
 import { IconClose, IconDisc, IconLayers, IconLibrary, IconMinus, IconSettings } from "./components/Icons";
 import { ToastProvider, useAction, useToast } from "./components/ui";
 import { hasPendingUpdate, useUpdateState } from "./components/Updates";
+import { NowBar } from "./components/NowBar";
 
 type Page = "player" | "library" | "settings";
 
@@ -73,30 +74,81 @@ function Shell() {
     { id: "library", label: t("Library"), icon: <IconLibrary size={20} /> },
     { id: "settings", label: t("Settings"), icon: <IconSettings size={20} /> },
   ];
+  const navButton = (n: (typeof nav)[number], cls: string) => (
+    <button
+      key={n.id}
+      className={`${cls}${page === n.id ? " is-active" : ""}`}
+      aria-current={page === n.id ? "page" : undefined}
+      onClick={() => setPage(n.id)}
+    >
+      {n.icon}
+      <span>{n.label}</span>
+      {n.id === "settings" && hasPendingUpdate(update) && <i className="tab-dot" aria-label={t("Update available")} />}
+    </button>
+  );
+  const s = settings.settings;
+  const titleBar = <TitleBar overlayOn={overlayVisible} overlayEnabled={s.overlay.enabled} />;
+  const library = <LibraryPage p={player} />;
+  const settingsPage = <SettingsPage payload={settings} onPayload={setSettings} overlayVisible={overlayVisible} />;
+
+  if (s.layout === "wide") {
+    return (
+      <div className="app layout-wide">
+        {titleBar}
+        <div className="wide-body">
+          <aside className="sidebar">
+            <nav className="side-nav" aria-label={t("Main")}>
+              {nav.map((n) => navButton(n, "side-tab"))}
+            </nav>
+          </aside>
+          <main className="content" key={page}>
+            <div className="wide-page">
+              {page === "player" && <PlayerPage p={player} showLyrics={s.lyrics} variant="showcase" />}
+              {page === "library" && library}
+              {page === "settings" && settingsPage}
+            </div>
+          </main>
+        </div>
+        <NowBar p={player} onOpenPlayer={() => setPage("player")} />
+      </div>
+    );
+  }
+
+  if (s.layout === "split") {
+    // The player is always on the left; the right side switches.
+    const right: Page = page === "settings" ? "settings" : "library";
+    return (
+      <div className="app layout-split">
+        {titleBar}
+        <div className="split-body">
+          <section className="split-left content" aria-label={t("Player")}>
+            <PlayerPage p={player} showLyrics={s.lyrics} />
+          </section>
+          <section className="split-right">
+            <nav className="split-tabs" aria-label={t("Main")}>
+              {nav
+                .filter((n) => n.id !== "player")
+                .map((n) => navButton(n, `split-tab${page === "player" && n.id === "library" ? " is-active" : ""}`))}
+            </nav>
+            <main className="content" key={right}>
+              {right === "library" ? library : settingsPage}
+            </main>
+          </section>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="app">
-      <TitleBar overlayOn={overlayVisible} overlayEnabled={settings.settings.overlay.enabled} />
+      {titleBar}
       <main className="content">
-        {page === "player" && <PlayerPage p={player} showLyrics={settings.settings.lyrics} />}
-        {page === "library" && <LibraryPage p={player} />}
-        {page === "settings" && (
-          <SettingsPage payload={settings} onPayload={setSettings} overlayVisible={overlayVisible} />
-        )}
+        {page === "player" && <PlayerPage p={player} showLyrics={s.lyrics} />}
+        {page === "library" && library}
+        {page === "settings" && settingsPage}
       </main>
       <nav className="tabbar" aria-label={t("Main")}>
-        {nav.map((n) => (
-          <button
-            key={n.id}
-            className={`tab${page === n.id ? " is-active" : ""}`}
-            aria-current={page === n.id ? "page" : undefined}
-            onClick={() => setPage(n.id)}
-          >
-            {n.icon}
-            <span>{n.label}</span>
-            {n.id === "settings" && hasPendingUpdate(update) && <i className="tab-dot" aria-label={t("Update available")} />}
-          </button>
-        ))}
+        {nav.map((n) => navButton(n, "tab"))}
       </nav>
     </div>
   );

@@ -23,11 +23,16 @@
 - **Any app**: or control whatever Windows is currently playing (browser, YouTube Music app, …).
 - **In-game overlay**: a small always-on-top card with cover art, title, artist, progress and
   controls. It never steals focus from your game. It can be click-through, dragged anywhere, and
-  resized or made more transparent.
+  resized or made more transparent. Keep it on screen, or let it pop up for a few seconds only
+  when the track changes.
 - **Global hotkeys**: control music without leaving the game. All shortcuts can be customised.
 - **Volume control**: slider, hotkeys, or the mouse wheel over the overlay.
-- **Library**: favorites, playlists and listening history, stored locally. Import any YouTube Music
-  playlist by pasting its link.
+- **Library**: favorites, playlists and listening history, stored locally with an automatic
+  backup. Import any YouTube Music playlist by pasting its link.
+- **Listening stats**: listening time, plays, a per-day chart and your top tracks and artists for
+  the last 7 days, 30 days or all time.
+- **Three layouts**: a compact window, a wide one with a side menu and a now-playing bar, or two
+  columns with the player next to your library.
 - **Lyrics**: song lyrics under the player, from YouTube Music's Lyrics tab (can be turned off).
 - **Polish and English**: the interface follows your Windows language, or pick one in Settings.
 - **Discord status**: shows "Listening to VYBE" with the current song (optional).

@@ -57,6 +57,27 @@ fn build_browser_args(hardware_acceleration: bool) -> String {
 
 pub const EVT_SETTINGS: &str = "vybe://settings";
 
+/// Default and minimum logical size of the main window for a layout.
+fn layout_size(layout: &str) -> ((f64, f64), (f64, f64)) {
+    match layout {
+        "wide" => ((1120.0, 720.0), (900.0, 580.0)),
+        "split" => ((1000.0, 680.0), (820.0, 560.0)),
+        _ => ((420.0, 680.0), (360.0, 520.0)),
+    }
+}
+
+/// Resize the main window when the layout changes (keeps it on screen).
+fn apply_layout(app: &AppHandle, layout: &str) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    let ((width, height), (min_w, min_h)) = layout_size(layout);
+    if w.is_maximized().unwrap_or(false) {
+        let _ = w.unmaximize();
+    }
+    let _ = w.set_min_size(Some(tauri::LogicalSize::new(min_w, min_h)));
+    let _ = w.set_size(tauri::LogicalSize::new(width, height));
+    let _ = w.center();
+}
+
 pub struct AppState {
     pub db: Mutex<Db>,
     pub settings: Mutex<Settings>,
@@ -174,6 +195,9 @@ pub fn apply_settings(app: &AppHandle, incoming: Settings) -> AppResult<Settings
     if old.language != new.language {
         tray::refresh_labels(app);
     }
+    if old.layout != new.layout {
+        apply_layout(app, &new.layout);
+    }
     if old.discord != new.discord {
         discord::sync(app, &player::snapshot(app));
     }
@@ -235,10 +259,11 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let _ = BROWSER_ARGS.set(build_browser_args(settings.hardware_acceleration));
     // Created here (not in tauri.conf.json) so it gets the same runtime
     // browser arguments as the other windows.
+    let ((win_w, win_h), (min_w, min_h)) = layout_size(&settings.layout);
     tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
         .title("VYBE")
-        .inner_size(420.0, 680.0)
-        .min_inner_size(360.0, 520.0)
+        .inner_size(win_w, win_h)
+        .min_inner_size(min_w, min_h)
         .resizable(true)
         .decorations(false)
         .visible(false)

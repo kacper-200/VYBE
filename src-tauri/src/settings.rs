@@ -163,6 +163,9 @@ pub struct Settings {
     pub always_on_top: bool,
     pub source: Source,
     pub theme: String,
+    /// Window layout: "standard" (narrow), "wide" (sidebar + now-playing bar)
+    /// or "split" (player left, library/settings right).
+    pub layout: String,
     pub accent: String,
     pub overlay: OverlaySettings,
     pub shortcuts: Shortcuts,
@@ -195,6 +198,7 @@ impl Default for Settings {
             always_on_top: false,
             source: Source::Embedded,
             theme: "graphite".into(),
+            layout: "standard".into(),
             accent: "violet".into(),
             overlay: OverlaySettings::default(),
             shortcuts: Shortcuts::default(),
@@ -228,6 +232,9 @@ impl Settings {
         self.volume = self.volume.filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 100.0));
         if !["auto", "en", "pl"].contains(&self.language.as_str()) {
             self.language = "auto".into();
+        }
+        if !["standard", "wide", "split"].contains(&self.layout.as_str()) {
+            self.layout = "standard".into();
         }
         if !["graphite", "oled"].contains(&self.theme.as_str()) {
             self.theme = "graphite".into();

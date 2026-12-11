@@ -24,7 +24,7 @@ const REPEAT_LABEL = { off: "Repeat off", all: "Repeat all", one: "Repeat one (l
  * Changes are sent live but throttled (~12/s) so the music follows the
  * thumb without flooding the player.
  */
-function Volume({ p }: { p: PlayerState }) {
+export function Volume({ p }: { p: PlayerState }) {
   const run = useAction();
   const [local, setLocal] = useState<number | null>(null);
   const dragging = useRef(false);
@@ -113,9 +113,10 @@ function Volume({ p }: { p: PlayerState }) {
   );
 }
 
-function LyricsPanel({ p }: { p: PlayerState }) {
+export function LyricsPanel({ p, collapsible = true }: { p: PlayerState; collapsible?: boolean }) {
   const [lyrics, setLyrics] = useState<Lyrics | null>(null);
-  const [open, setOpen] = useState(true);
+  const [openState, setOpen] = useState(true);
+  const open = !collapsible || openState;
   useEffect(() => {
     api.getLyrics().then(setLyrics).catch(() => {});
   }, []);
@@ -136,12 +137,16 @@ function LyricsPanel({ p }: { p: PlayerState }) {
     );
   return (
     <section className={`lyrics${open ? " is-open" : ""}`}>
-      <button className="lyrics-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <span>{t("Lyrics")}</span>
-        <span className="lyrics-chevron" aria-hidden>
-          {open ? "▾" : "▸"}
-        </span>
-      </button>
+      {collapsible ? (
+        <button className="lyrics-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <span>{t("Lyrics")}</span>
+          <span className="lyrics-chevron" aria-hidden>
+            {open ? "▾" : "▸"}
+          </span>
+        </button>
+      ) : (
+        <h3 className="lyrics-head static">{t("Lyrics")}</h3>
+      )}
       {open && <div className="lyrics-body">{body}</div>}
     </section>
   );
@@ -204,7 +209,7 @@ export function StatusBanner({ p }: { p: PlayerState }) {
   return null;
 }
 
-const Progress = memo(function Progress({ p }: { p: PlayerState }) {
+export const Progress = memo(function Progress({ p }: { p: PlayerState }) {
   const pos = usePosition(p);
   const [drag, setDrag] = useState<number | null>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -259,101 +264,166 @@ const Progress = memo(function Progress({ p }: { p: PlayerState }) {
   );
 });
 
-export function PlayerPage({ p, showLyrics }: { p: PlayerState; showLyrics: boolean }) {
-  const run = useAction();
+export function TrackMeta({ p }: { p: PlayerState }) {
   const trk = p.track;
-  const controllable = p.canControl;
+  return (
+    <div className="meta">
+      <div className="meta-text">
+        <h1 className="title ellipsis" title={trk?.title}>
+          {trk?.title ?? (p.ad ? t("Advertisement") : p.connection === "loading" ? t("Connecting…") : t("Nothing playing"))}
+        </h1>
+        <div className="artist ellipsis" title={trk?.artist ?? undefined}>
+          {trk ? [trk.artist, trk.album].filter(Boolean).join(" · ") || t("Unknown artist") : emptyHint(p)}
+        </div>
+      </div>
+      <FavButton p={p} size={22} />
+    </div>
+  );
+}
 
+export function FavButton({ p, size }: { p: PlayerState; size: number }) {
+  const run = useAction();
+  return (
+    <button
+      className={`icon-btn fav${p.favorite ? " is-on" : ""}`}
+      aria-label={p.favorite ? t("Remove from favorites") : t("Add to favorites")}
+      aria-pressed={p.favorite}
+      title={t("Favorite")}
+      disabled={!p.track}
+      onClick={() => run(() => api.toggleFavorite())}
+    >
+      <IconHeart filled={p.favorite} size={size} />
+    </button>
+  );
+}
+
+/** Repeat · previous · play/pause · next · add to playlist. */
+export function Transport({ p, compact }: { p: PlayerState; compact?: boolean }) {
+  const run = useAction();
+  const controllable = p.canControl;
+  return (
+    <div className={`transport${compact ? " compact" : ""}`}>
+      <button
+        className={`icon-btn repeat-btn${p.repeat && p.repeat !== "off" ? " is-on" : ""}`}
+        aria-label={p.repeat ? t(REPEAT_LABEL[p.repeat]) : t("Repeat (not supported by this player)")}
+        title={p.repeat ? t("{mode} · click to change", { mode: t(REPEAT_LABEL[p.repeat]) }) : t("This player doesn't support repeat")}
+        aria-pressed={!!p.repeat && p.repeat !== "off"}
+        disabled={!p.repeat}
+        onClick={() => run(() => api.player("repeat"))}
+      >
+        <IconRepeat size={compact ? 18 : 20} one={p.repeat === "one"} />
+      </button>
+      <button className="icon-btn lg" aria-label={t("Previous track")} disabled={!controllable} onClick={() => run(() => api.player("previous"))}>
+        <IconPrev size={compact ? 22 : 26} />
+      </button>
+      <button
+        className="play-btn"
+        aria-label={p.playing ? t("Pause") : t("Play")}
+        disabled={!controllable}
+        onClick={() => run(() => api.player("toggle"))}
+      >
+        {p.playing ? <IconPause size={compact ? 22 : 28} /> : <IconPlay size={compact ? 22 : 28} />}
+      </button>
+      <button className="icon-btn lg" aria-label={t("Next track")} disabled={!controllable} onClick={() => run(() => api.player("next"))}>
+        <IconNext size={compact ? 22 : 26} />
+      </button>
+      <AddToPlaylist current />
+    </div>
+  );
+}
+
+/** Source, connection, VYBE queue chip and "open player" button. */
+export function PlayerFoot({ p }: { p: PlayerState }) {
+  const run = useAction();
+  return (
+    <div className="player-foot">
+      <span className={`dot conn-${p.connection}`} />
+      <span className="ellipsis">
+        {p.source === "embedded" ? t("YouTube Music") : (p.appName ?? t("Windows media"))}
+        {" · "}
+        {connLabel(p)}
+      </span>
+      {p.queue && (
+        <span className="chip" title={t("VYBE queue")}>
+          {p.queue.name} {p.queue.index + 1}/{p.queue.length}
+          <button className="chip-x" aria-label={t("Stop queue")} onClick={() => run(() => api.clearQueue())}>
+            ×
+          </button>
+        </span>
+      )}
+      {(p.source === "embedded" || p.source === "spotify") && (
+        <button
+          className="icon-btn sm foot-open"
+          aria-label={p.source === "embedded" ? t("Open YouTube Music window") : t("Open Spotify")}
+          title={p.source === "embedded" ? t("Open YouTube Music") : t("Open Spotify")}
+          onClick={() => run(() => (p.source === "embedded" ? api.ytmShow() : api.openSpotify()))}
+        >
+          <IconExternal size={15} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Ambient({ p }: { p: PlayerState }) {
+  const art = p.track?.artwork;
+  return art ? <div className="ambient" style={{ backgroundImage: `url("${art.replace(/"/g, "")}")` }} /> : null;
+}
+
+function Hero({ p }: { p: PlayerState }) {
+  return (
+    <div className="hero">
+      <div className={`hero-art${p.playing ? " is-playing" : ""}`}>
+        <Artwork src={p.track?.artwork} className="hero-img" />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * `full`: the whole player (standard layout and the left column of "split").
+ * `showcase`: wide layout, where the controls live in the bottom bar — big
+ * cover and details on the left, lyrics on the right.
+ */
+export function PlayerPage({
+  p,
+  showLyrics,
+  variant = "full",
+}: {
+  p: PlayerState;
+  showLyrics: boolean;
+  variant?: "full" | "showcase";
+}) {
+  if (variant === "showcase") {
+    return (
+      <div className="page player-page showcase">
+        <Ambient p={p} />
+        <StatusBanner p={p} />
+        <div className="showcase-grid">
+          <div className="showcase-main">
+            <Hero p={p} />
+            <TrackMeta p={p} />
+            <PlayerFoot p={p} />
+          </div>
+          {showLyrics && p.track && (
+            <div className="showcase-side">
+              <LyricsPanel p={p} collapsible={false} />
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="page player-page">
-      {trk?.artwork && <div className="ambient" style={{ backgroundImage: `url("${trk.artwork.replace(/"/g, "")}")` }} />}
+      <Ambient p={p} />
       <StatusBanner p={p} />
-
-      <div className="hero">
-        <div className={`hero-art${p.playing ? " is-playing" : ""}`}>
-          <Artwork src={trk?.artwork} className="hero-img" />
-        </div>
-      </div>
-
-      <div className="meta">
-        <div className="meta-text">
-          <h1 className="title ellipsis" title={trk?.title}>
-            {trk?.title ?? (p.ad ? t("Advertisement") : p.connection === "loading" ? t("Connecting…") : t("Nothing playing"))}
-          </h1>
-          <div className="artist ellipsis" title={trk?.artist ?? undefined}>
-            {trk ? [trk.artist, trk.album].filter(Boolean).join(" · ") || t("Unknown artist") : emptyHint(p)}
-          </div>
-        </div>
-        <button
-          className={`icon-btn fav${p.favorite ? " is-on" : ""}`}
-          aria-label={p.favorite ? t("Remove from favorites") : t("Add to favorites")}
-          aria-pressed={p.favorite}
-          title={t("Favorite")}
-          disabled={!trk}
-          onClick={() => run(() => api.toggleFavorite())}
-        >
-          <IconHeart filled={p.favorite} size={22} />
-        </button>
-      </div>
-
+      <Hero p={p} />
+      <TrackMeta p={p} />
       <Progress p={p} />
-
-      <div className="transport">
-        <button
-          className={`icon-btn repeat-btn${p.repeat && p.repeat !== "off" ? " is-on" : ""}`}
-          aria-label={p.repeat ? t(REPEAT_LABEL[p.repeat]) : t("Repeat (not supported by this player)")}
-          title={p.repeat ? t("{mode} · click to change", { mode: t(REPEAT_LABEL[p.repeat]) }) : t("This player doesn't support repeat")}
-          aria-pressed={!!p.repeat && p.repeat !== "off"}
-          disabled={!p.repeat}
-          onClick={() => run(() => api.player("repeat"))}
-        >
-          <IconRepeat size={20} one={p.repeat === "one"} />
-        </button>
-        <button className="icon-btn lg" aria-label={t("Previous track")} disabled={!controllable} onClick={() => run(() => api.player("previous"))}>
-          <IconPrev size={26} />
-        </button>
-        <button
-          className="play-btn"
-          aria-label={p.playing ? t("Pause") : t("Play")}
-          disabled={!controllable}
-          onClick={() => run(() => api.player("toggle"))}
-        >
-          {p.playing ? <IconPause size={28} /> : <IconPlay size={28} />}
-        </button>
-        <button className="icon-btn lg" aria-label={t("Next track")} disabled={!controllable} onClick={() => run(() => api.player("next"))}>
-          <IconNext size={26} />
-        </button>
-        <AddToPlaylist current />
-      </div>
-
+      <Transport p={p} />
       <Volume p={p} />
-
-      <div className="player-foot">
-        <span className={`dot conn-${p.connection}`} />
-        <span className="ellipsis">
-          {p.source === "embedded" ? t("YouTube Music") : (p.appName ?? t("Windows media"))}
-          {" · "}
-          {connLabel(p)}
-        </span>
-        {p.queue && (
-          <span className="chip" title={t("VYBE queue")}>
-            {p.queue.name} {p.queue.index + 1}/{p.queue.length}
-            <button className="chip-x" aria-label={t("Stop queue")} onClick={() => run(() => api.clearQueue())}>
-              ×
-            </button>
-          </span>
-        )}
-        {(p.source === "embedded" || p.source === "spotify") && (
-          <button
-            className="icon-btn sm foot-open"
-            aria-label={p.source === "embedded" ? t("Open YouTube Music window") : t("Open Spotify")}
-            title={p.source === "embedded" ? t("Open YouTube Music") : t("Open Spotify")}
-            onClick={() => run(() => (p.source === "embedded" ? api.ytmShow() : api.openSpotify()))}
-          >
-            <IconExternal size={15} />
-          </button>
-        )}
-      </div>
+      <PlayerFoot p={p} />
       {showLyrics && <LyricsPanel p={p} />}
     </div>
   );

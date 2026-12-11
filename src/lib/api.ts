@@ -9,6 +9,7 @@ export type OverlaySize = "compact" | "normal" | "large";
 export type OverlayMode = "interactive" | "passive";
 export type OverlayDisplay = "always" | "popup";
 export type Theme = "graphite" | "oled";
+export type Layout = "standard" | "wide" | "split";
 export type Accent = "violet" | "blue" | "rose" | "emerald" | "amber";
 
 export interface OverlaySettings {
@@ -43,6 +44,7 @@ export interface Settings {
   alwaysOnTop: boolean;
   source: Source;
   theme: Theme;
+  layout: Layout;
   accent: Accent;
   overlay: OverlaySettings;
   shortcuts: Shortcuts;

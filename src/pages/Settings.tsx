@@ -12,6 +12,7 @@ import {
   type SettingsPayload,
   type ShortcutKey,
   type Source,
+  type Layout,
   type Theme,
 } from "../lib/api";
 import { Segmented, Toggle, useAction, useToast } from "../components/ui";
@@ -126,6 +127,12 @@ const SHORTCUT_ROWS: { key: ShortcutKey; label: string }[] = [
   { key: "toggleOverlay", label: "Show / hide overlay" },
   { key: "volumeUp", label: "Volume up" },
   { key: "volumeDown", label: "Volume down" },
+];
+
+const LAYOUTS: { value: Layout; label: string; hint: string }[] = [
+  { value: "standard", label: "Standard", hint: "Compact window, tabs at the bottom" },
+  { value: "wide", label: "Wide", hint: "Side menu and a now-playing bar" },
+  { value: "split", label: "Two columns", hint: "Player left, library right" },
 ];
 
 const ACCENTS: Accent[] = ["violet", "blue", "rose", "emerald", "amber"];
@@ -444,6 +451,25 @@ export function SettingsPage({
 
       <section className="card">
         <h3>{t("Appearance")}</h3>
+        <div className="layout-pick" role="radiogroup" aria-label={t("Layout")}>
+          {LAYOUTS.map((l) => (
+            <button
+              key={l.value}
+              role="radio"
+              aria-checked={s.layout === l.value}
+              className={`layout-opt${s.layout === l.value ? " is-active" : ""}`}
+              onClick={() => set("layout", l.value)}
+            >
+              <span className={`layout-thumb thumb-${l.value}`} aria-hidden>
+                <i />
+                <i />
+                <i />
+              </span>
+              <span className="layout-name">{t(l.label)}</span>
+              <span className="layout-hint">{t(l.hint)}</span>
+            </button>
+          ))}
+        </div>
         <div className="row">
           <span className="row-label">{t("Theme")}</span>
           <Segmented<Theme>

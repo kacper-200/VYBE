@@ -785,10 +785,12 @@ mod tests {
         let mut s = Settings::default();
         s.overlay.opacity = 5.0;
         s.theme = "nope".into();
+        s.layout = "huge".into();
         s.overlay.position = crate::settings::OverlayPosition::Custom;
         let s = s.sanitize();
         assert_eq!(s.overlay.opacity, 1.0);
         assert_eq!(s.theme, "graphite");
+        assert_eq!(s.layout, "standard");
         assert_eq!(s.overlay.position, crate::settings::OverlayPosition::TopRight);
     }
 
