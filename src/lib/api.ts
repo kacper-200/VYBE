@@ -154,6 +154,21 @@ export interface UpdateState {
   checkedAt: number | null;
 }
 
+export type StatsPeriod = "week" | "month" | "all";
+
+export interface Stats {
+  since: number | null;
+  listenedMs: number;
+  plays: number;
+  tracks: number;
+  artists: number;
+  topTracks: { track: Track; plays: number; listenedMs: number }[];
+  topArtists: { name: string; plays: number; listenedMs: number; artwork: string | null }[];
+  /** Local dates (YYYY-MM-DD) with music, oldest first. */
+  days: { day: string; listenedMs: number }[];
+  firstPlay: number | null;
+}
+
 // ---------- commands ----------
 
 export type PlayerAction = "toggle" | "play" | "pause" | "next" | "previous" | "seek" | "volume" | "volume-step" | "mute" | "repeat";
@@ -194,6 +209,8 @@ export const api = {
     invoke<void>("move_playlist_entry", { id, entryId, delta }),
   listHistory: (limit = 100) => invoke<HistoryEntry[]>("list_history", { limit }),
   clearHistory: () => invoke<void>("clear_history"),
+  stats: (period: StatsPeriod) => invoke<Stats>("get_stats", { period }),
+  clearStats: () => invoke<void>("clear_stats"),
 
   minimize: () => invoke<void>("main_minimize"),
   quit: () => invoke<void>("quit_app"),

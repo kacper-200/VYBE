@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { plural, t, tMsg } from "../lib/i18n";
 import {
   api,
@@ -9,9 +9,10 @@ import {
   type PlayerState,
   type Playlist,
   type PlaylistEntry,
-  type Track,
 } from "../lib/api";
 import { useEvent } from "../lib/hooks";
+import { TrackRow } from "../components/TrackRow";
+import { StatsView } from "./Stats";
 import { AddToPlaylist, Artwork, ConfirmButton, Segmented, useAction, useToast } from "../components/ui";
 import {
   IconBack,
@@ -25,7 +26,7 @@ import {
   IconUp,
 } from "../components/Icons";
 
-type Tab = "favorites" | "playlists" | "history";
+type Tab = "favorites" | "playlists" | "history" | "stats";
 
 const tracks = (n: number) => plural(n, "utwór", "utwory", "utworów", "track", "tracks");
 
@@ -42,38 +43,6 @@ function useLibrary<T>(load: () => Promise<T>, initial: T, deps: unknown[] = [])
   useEffect(reload, [reload]);
   useEvent<string>(EVT.library, reload);
   return { data, loading, reload };
-}
-
-function TrackRow({
-  track,
-  active,
-  onPlay,
-  right,
-  sub,
-}: {
-  track: Track;
-  active?: boolean;
-  onPlay: () => void;
-  right?: ReactNode;
-  sub?: string;
-}) {
-  return (
-    <li className={`track-row${active ? " is-active" : ""}`}>
-      <button className="track-main" onClick={onPlay} title={t("Play {title}", { title: track.title })}>
-        <span className="track-art">
-          <Artwork src={track.artwork} size={40} />
-          <span className="track-play">
-            <IconPlay size={16} />
-          </span>
-        </span>
-        <span className="track-text">
-          <span className="track-title ellipsis">{track.title}</span>
-          <span className="track-sub ellipsis">{sub ?? track.artist ?? t("Unknown artist")}</span>
-        </span>
-      </button>
-      <span className="track-actions">{right}</span>
-    </li>
-  );
 }
 
 function SearchBar({ source }: { source: PlayerState["source"] }) {
@@ -406,12 +375,14 @@ export function LibraryPage({ p }: { p: PlayerState }) {
           { value: "favorites", label: t("Favorites") },
           { value: "playlists", label: t("Playlists") },
           { value: "history", label: t("History") },
+          { value: "stats", label: t("Stats") },
         ]}
       />
       <div className="library-body">
         {tab === "favorites" && <Favorites p={p} />}
         {tab === "playlists" && <Playlists p={p} />}
         {tab === "history" && <History p={p} />}
+        {tab === "stats" && <StatsView p={p} />}
       </div>
     </div>
   );

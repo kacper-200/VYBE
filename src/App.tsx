@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { resolveLang, setLang, t } from "./lib/i18n";
+import { useEffect, useState, type ReactNode } from "react";
+import { resolveLang, setLang, t, tMsg } from "./lib/i18n";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, EVT } from "./lib/api";
 import { useAppState, useEvent, useThemeAttrs } from "./lib/hooks";
@@ -7,7 +7,7 @@ import { PlayerPage } from "./pages/Player";
 import { LibraryPage } from "./pages/Library";
 import { SettingsPage } from "./pages/Settings";
 import { IconClose, IconDisc, IconLayers, IconLibrary, IconMinus, IconSettings } from "./components/Icons";
-import { ToastProvider, useAction } from "./components/ui";
+import { ToastProvider, useAction, useToast } from "./components/ui";
 import { hasPendingUpdate, useUpdateState } from "./components/Updates";
 
 type Page = "player" | "library" | "settings";
@@ -46,6 +46,13 @@ function Shell() {
   useThemeAttrs(settings);
   setLang(resolveLang(settings?.settings.language));
   const update = useUpdateState();
+  const toast = useToast();
+  // Start-up notices (e.g. the library was recovered), shown once.
+  const startNotices = ready ? settings?.warnings.join("\n") : "";
+  useEffect(() => {
+    if (startNotices) startNotices.split("\n").forEach((w) => toast(tMsg(w), "error"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startNotices]);
   useEvent<string>(EVT.navigate, (p) => {
     if (p === "player" || p === "library" || p === "settings") setPage(p);
   });

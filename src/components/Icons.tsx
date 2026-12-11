@@ -178,3 +178,11 @@ export const IconRepeat = ({ one, ...p }: P & { one?: boolean }) => (
     )}
   </svg>
 );
+export const IconChart = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M4 20h16" />
+    <rect x="5.5" y="11" width="3" height="6.5" rx="1" />
+    <rect x="10.5" y="6" width="3" height="11.5" rx="1" />
+    <rect x="15.5" y="13.5" width="3" height="4" rx="1" />
+  </svg>
+);

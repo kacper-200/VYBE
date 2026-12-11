@@ -30,6 +30,8 @@ use player::{PlayerState, Queue};
 use settings::Settings;
 
 static BROWSER_ARGS: OnceLock<String> = OnceLock::new();
+/// Shown once at start when the library had to be recovered.
+pub static DB_NOTICE: OnceLock<String> = OnceLock::new();
 
 /// Every WebView in VYBE shares one WebView2 environment, so they must all
 /// use identical browser arguments, fixed at startup:
@@ -69,6 +71,7 @@ pub struct AppState {
     pub updates: updater::Updates,
     pub lyrics: Mutex<Option<player::lyrics::Lyrics>>,
     pub import: Mutex<Option<player::ytm_import::Pending>>,
+    pub listen: Mutex<player::stats::ListenTracker>,
     pub save_gen: AtomicU64,
 }
 
@@ -199,6 +202,7 @@ pub fn show_main(app: &AppHandle, page: Option<&str>) -> AppResult<()> {
 /// Persist state and stop background workers before the process ends.
 pub fn prepare_exit(app: &AppHandle) {
     save_now(app);
+    player::stats::flush(app);
     if let Some(d) = app.state::<AppState>().discord.lock_safe().as_ref() {
         d.stop();
     }
@@ -223,7 +227,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // %APPDATA%\pl.veltrona.vybe — per Windows user, never a hardcoded path.
     let dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&dir)?;
-    let db = Db::open(&dir.join("vybe.db"))?;
+    let (db, db_notice) = Db::open_or_recover(&dir.join("vybe.db"))?;
+    if let Some(n) = db_notice {
+        let _ = DB_NOTICE.set(n);
+    }
     let mut settings = db.load_settings();
     let _ = BROWSER_ARGS.set(build_browser_args(settings.hardware_acceleration));
     // Created here (not in tauri.conf.json) so it gets the same runtime
@@ -261,10 +268,12 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         updates: updater::Updates::default(),
         lyrics: Mutex::new(None),
         import: Mutex::new(None),
+        listen: Mutex::new(player::stats::ListenTracker::default()),
         save_gen: AtomicU64::new(0),
     });
 
     tray::build(&handle)?;
+    player::stats::start_heartbeat(handle.clone());
     for (k, e) in shortcuts::apply(&handle, &settings.shortcuts) {
         eprintln!("[vybe] shortcut {k}: {e}");
     }
@@ -363,6 +372,8 @@ pub fn run() {
             commands::move_playlist_entry,
             commands::list_history,
             commands::clear_history,
+            commands::get_stats,
+            commands::clear_stats,
             commands::main_minimize,
             commands::quit_app,
             commands::restart_app,

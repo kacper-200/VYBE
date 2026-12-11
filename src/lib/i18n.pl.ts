@@ -279,4 +279,32 @@ export const PL: Record<string, string> = {
   "The import took too long. Check the link and your connection.": "Import trwał za długo. Sprawdź link i połączenie.",
   "No tracks found. If the playlist is private, sign in to YouTube Music in VYBE first.":
     "Nie znaleziono utworów. Jeśli playlista jest prywatna, najpierw zaloguj się do YouTube Music w VYBE.",
+  // stats
+  Stats: "Statystyki",
+  Period: "Okres",
+  "7 days": "7 dni",
+  "30 days": "30 dni",
+  "All time": "Cały czas",
+  "{m} min": "{m} min",
+  "{h} h {m} min": "{h} h {m} min",
+  "Listening per day, last 7 days": "Słuchanie dziennie, ostatnie 7 dni",
+  "Listening per day, last 30 days": "Słuchanie dziennie, ostatnie 30 dni",
+  "No listening stats for this period yet.": "Brak statystyk z tego okresu.",
+  "A track counts after 30 seconds of listening. Pauses and ads don't count.":
+    "Utwór liczy się po 30 sekundach słuchania. Pauzy i reklamy się nie liczą.",
+  "Listening time": "Czas słuchania",
+  Plays: "Odtworzenia",
+  Tracks: "Utwory",
+  Artists: "Wykonawcy",
+  "Top tracks": "Najczęściej słuchane utwory",
+  "Top artists": "Najczęściej słuchani wykonawcy",
+  "Counting since {date}": "Liczone od {date}",
+  "Stats are stored only on this PC.": "Statystyki są zapisywane tylko na tym komputerze.",
+  "Reset all?": "Wyzerować wszystko?",
+  Reset: "Wyzeruj",
+  "Your library file was damaged and was restored from the last backup. Recent changes may be missing.":
+    "Plik biblioteki był uszkodzony i został przywrócony z ostatniej kopii zapasowej. Najnowszych zmian może brakować.",
+  "Your library file was damaged and no backup was available, so VYBE started with an empty library. The damaged file was kept next to it.":
+    "Plik biblioteki był uszkodzony, a kopii zapasowej nie było, więc VYBE wystartowała z pustą biblioteką. Uszkodzony plik został zachowany obok.",
+  "Couldn't load stats: {error}": "Nie udało się wczytać statystyk: {error}",
 };

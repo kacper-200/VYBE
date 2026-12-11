@@ -39,6 +39,8 @@
     "allow-move-playlist-entry",
     "allow-list-history",
     "allow-clear-history",
+    "allow-get-stats",
+    "allow-clear-stats",
     "allow-main-minimize",
     "allow-quit-app",
     "allow-restart-app",

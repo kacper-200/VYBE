@@ -27,8 +27,10 @@ pub struct Bootstrap {
 
 #[tauri::command]
 pub fn get_bootstrap(app: AppHandle) -> Bootstrap {
+    let mut settings = crate::settings_payload(&app);
+    settings.warnings.extend(crate::DB_NOTICE.get().cloned());
     Bootstrap {
-        settings: crate::settings_payload(&app),
+        settings,
         player: player::snapshot(&app),
         overlay_visible: overlay::is_shown(&app),
     }
@@ -339,6 +341,37 @@ pub fn list_history(app: AppHandle, limit: Option<i64>) -> AppResult<Vec<History
 pub fn clear_history(app: AppHandle) -> AppResult<()> {
     app.state::<AppState>().db.lock_safe().clear_history()?;
     library_changed(&app, "history");
+    Ok(())
+}
+
+/// `period`: "week", "month" or "all".
+#[tauri::command]
+pub fn get_stats(app: AppHandle, period: String) -> AppResult<crate::db::Stats> {
+    const DAY: i64 = 86_400_000;
+    let now = crate::db::now_ms();
+    let since = match period.as_str() {
+        "week" => Some(now - 7 * DAY),
+        "month" => Some(now - 30 * DAY),
+        "all" => None,
+        other => return Err(format!("Unknown period: {other}").into()),
+    };
+    crate::player::stats::flush(&app);
+    // The chart shows the last 7 or 30 days (all time: the last 30).
+    let chart_from = now - if period == "week" { 7 } else { 30 } * DAY;
+    app.state::<AppState>().db.lock_safe().stats(since, chart_from)
+}
+
+#[tauri::command]
+pub fn clear_stats(app: AppHandle) -> AppResult<()> {
+    let state = app.state::<AppState>();
+    {
+        let mut tr = state.listen.lock_safe();
+        let db = state.db.lock_safe();
+        // Forget the play in progress so it isn't written to a deleted row.
+        tr.finish(&db);
+        db.clear_stats()?;
+    }
+    library_changed(&app, "stats");
     Ok(())
 }
 

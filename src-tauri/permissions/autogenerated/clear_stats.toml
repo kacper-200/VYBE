@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-clear-stats"
+description = "Enables the clear_stats command without any pre-configured scope."
+commands.allow = ["clear_stats"]
+
+[[permission]]
+identifier = "deny-clear-stats"
+description = "Denies the clear_stats command without any pre-configured scope."
+commands.deny = ["clear_stats"]

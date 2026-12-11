@@ -6,6 +6,7 @@ pub mod app_volume;
 #[cfg(windows)]
 pub mod gsmtc;
 pub mod lyrics;
+pub mod stats;
 pub mod ytm_import;
 pub mod ytm;
 
@@ -200,6 +201,8 @@ pub fn update(app: &AppHandle, f: impl FnOnce(&mut PlayerState)) {
         let before = p.clone();
         let old_id = p.track.as_ref().map(|t| t.id.clone());
         f(&mut p);
+        // Lock order: player -> listen -> db.
+        state.listen.lock_safe().tick(&state.db.lock_safe(), &before, &p);
         let new_id = p.track.as_ref().map(|t| t.id.clone());
         let changed_track = old_id != new_id;
         if changed_track {

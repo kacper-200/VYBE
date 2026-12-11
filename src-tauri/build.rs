@@ -31,6 +31,8 @@ const COMMANDS: &[&str] = &[
     "move_playlist_entry",
     "list_history",
     "clear_history",
+    "get_stats",
+    "clear_stats",
     "main_minimize",
     "quit_app",
     "restart_app",
