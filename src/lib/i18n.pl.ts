@@ -363,4 +363,10 @@ export const PL: Record<string, string> = {
   "Lost the connection to OBS": "Utracono połączenie z OBS",
   "OBS has no active scene": "OBS nie ma aktywnej sceny",
   "OBS asks for a password": "OBS wymaga hasła",
+  "Your library file was damaged. VYBE repaired it and kept everything it could read.":
+    "Plik biblioteki był uszkodzony. VYBE go naprawiła i zachowała wszystko, co dało się odczytać.",
+  "Your library file was damaged. VYBE kept everything it could read and took the rest from the last backup.":
+    "Plik biblioteki był uszkodzony. VYBE zachowała wszystko, co dało się odczytać, a resztę wzięła z ostatniej kopii zapasowej.",
+  "Your library file was damaged. VYBE kept everything it could read; some data could not be recovered. The damaged file was kept next to it.":
+    "Plik biblioteki był uszkodzony. VYBE zachowała wszystko, co dało się odczytać; części danych nie udało się odzyskać. Uszkodzony plik został zachowany obok.",
 };

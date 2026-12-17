@@ -237,6 +237,7 @@ pub fn prepare_exit(app: &AppHandle) {
     save_now(app);
     player::stats::flush(app);
     obs::stop();
+    app.state::<AppState>().db.lock_safe().checkpoint();
     if let Some(d) = app.state::<AppState>().discord.lock_safe().as_ref() {
         d.stop();
     }

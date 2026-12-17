@@ -107,7 +107,69 @@ pub struct FavoriteEntry {
 
 pub struct Db {
     conn: Connection,
+    /// Held for the lifetime of the app: only one process may use the
+    /// library file at a time (see [`LibraryLock`]).
+    _lock: Option<LibraryLock>,
 }
+
+/// Exclusive claim on the library. A second VYBE process (an instance that
+/// is still shutting down, a dev build, the updater restarting the app)
+/// waits for it instead of opening the same file, so nothing ever mistakes
+/// "in use" for "damaged" again.
+pub struct LibraryLock {
+    _file: std::fs::File,
+}
+
+impl LibraryLock {
+    pub fn acquire(db_path: &Path, wait: std::time::Duration) -> AppResult<Self> {
+        let path = db_path.with_extension("lock");
+        let deadline = std::time::Instant::now() + wait;
+        loop {
+            let mut opts = std::fs::OpenOptions::new();
+            opts.read(true).write(true).create(true).truncate(false);
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::OpenOptionsExt;
+                opts.share_mode(0); // nobody else may open it while we hold it
+            }
+            match opts.open(&path) {
+                Ok(file) => return Ok(Self { _file: file }),
+                Err(e) if std::time::Instant::now() < deadline => {
+                    let _ = e;
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                }
+                Err(e) => {
+                    return Err(format!(
+                        "Another VYBE is still using your library ({e}). Close it and start VYBE again."
+                    )
+                    .into());
+                }
+            }
+        }
+    }
+}
+
+/// SQLite says the file itself is broken (not merely busy or locked).
+fn is_corruption(e: &crate::error::AppError) -> bool {
+    use rusqlite::ErrorCode;
+    matches!(
+        e,
+        crate::error::AppError::Db(rusqlite::Error::SqliteFailure(f, _))
+            if matches!(f.code, ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase)
+    )
+}
+
+fn is_busy(e: &crate::error::AppError) -> bool {
+    use rusqlite::ErrorCode;
+    matches!(
+        e,
+        crate::error::AppError::Db(rusqlite::Error::SqliteFailure(f, _))
+            if matches!(f.code, ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
+    )
+}
+
+/// Tables copied when salvaging a damaged library, parents first.
+const TABLES: [&str; 7] = ["kv", "tracks", "playlists", "favorites", "playlist_tracks", "history", "plays"];
 
 const SCHEMA_VERSION: i64 = 2;
 
@@ -120,51 +182,132 @@ impl Db {
         Self::init(conn)
     }
 
-    /// Open the library, surviving a damaged file: the bad file is kept
-    /// next to it as `vybe.db.corrupt-<time>` and the last good backup (made
-    /// at every healthy start) takes its place, or an empty library if there
-    /// is none. Returns a message for the user when that happened.
+    /// Open the library for this process.
+    ///
+    /// - Takes the exclusive [`LibraryLock`] first (waits for another VYBE
+    ///   that is still closing).
+    /// - "Busy" / "locked" are retried and never treated as damage.
+    /// - Only a real corruption (SQLite error or failed `quick_check`) moves
+    ///   the file aside (`vybe.db.corrupt-<time>`, kept), salvages every
+    ///   table that can still be read, and fills only the unreadable ones
+    ///   from the newest healthy backup.
+    /// - On every healthy start the backup rotates (`vybe.backup.db` →
+    ///   `vybe.backup.prev.db`) and a fresh one is written.
     pub fn open_or_recover(path: &Path) -> AppResult<(Self, Option<String>)> {
+        Self::open_or_recover_with(path, std::time::Duration::from_secs(20))
+    }
+
+    pub fn open_or_recover_with(path: &Path, wait: std::time::Duration) -> AppResult<(Self, Option<String>)> {
+        let lock = LibraryLock::acquire(path, wait)?;
         let backup = path.with_extension("backup.db");
-        match Self::open_checked(path) {
-            Ok(db) => {
-                if let Err(e) = db.backup_to(&backup) {
-                    eprintln!("[vybe] db backup: {e}");
+        let prev = path.with_extension("backup.prev.db");
+
+        let damage = match Self::open_retrying(path, wait) {
+            Ok(mut db) => match db.quick_check() {
+                Ok(None) => {
+                    if backup.exists() {
+                        let _ = std::fs::rename(&backup, &prev);
+                    }
+                    if let Err(e) = db.backup_to(&backup) {
+                        eprintln!("[vybe] db backup: {e}");
+                    }
+                    db._lock = Some(lock);
+                    return Ok((db, None));
                 }
-                return Ok((db, None));
-            }
-            Err(e) => eprintln!("[vybe] library database is damaged: {e}"),
-        }
-        let stamp = now_ms();
+                Ok(Some(problem)) => problem,
+                Err(e) if is_corruption(&e) => e.to_string(),
+                Err(e) => return Err(e),
+            },
+            Err(e) if is_corruption(&e) => e.to_string(),
+            Err(e) => return Err(e),
+        };
+        eprintln!("[vybe] library database is damaged: {damage}");
+
+        // Keep the damaged file (with its journal) next to the library.
+        let damaged = PathBuf::from(format!("{}.corrupt-{}", path.display(), now_ms()));
         for suffix in ["", "-wal", "-shm"] {
             let f = PathBuf::from(format!("{}{suffix}", path.display()));
             if f.exists() {
-                let to = PathBuf::from(format!("{}.corrupt-{stamp}{suffix}", path.display()));
+                let to = PathBuf::from(format!("{}{suffix}", damaged.display()));
                 std::fs::rename(&f, &to).map_err(|e| format!("Could not move the damaged library aside: {e}"))?;
             }
         }
-        if backup.exists() && std::fs::copy(&backup, path).is_ok() {
-            match Self::open_checked(path) {
-                Ok(db) => {
-                    return Ok((db, Some("Your library file was damaged and was restored from the last backup. Recent changes may be missing.".into())));
-                }
-                Err(e) => {
-                    eprintln!("[vybe] backup is damaged too: {e}");
-                    let _ = std::fs::remove_file(path);
+
+        let mut db = Self::open(path)?;
+        let lost = db.salvage_from(&damaged);
+        let healthy_backup = [&backup, &prev]
+            .into_iter()
+            .find(|b| b.exists() && Self::file_is_healthy(b));
+        let mut filled = Vec::new();
+        if let Some(b) = healthy_backup {
+            for table in &lost {
+                if db.copy_table_from(b, table).is_ok() {
+                    filled.push(*table);
                 }
             }
         }
-        let db = Self::open(path)?;
-        Ok((db, Some("Your library file was damaged and no backup was available, so VYBE started with an empty library. The damaged file was kept next to it.".into())))
+        db._lock = Some(lock);
+        let msg = if lost.is_empty() {
+            "Your library file was damaged. VYBE repaired it and kept everything it could read.".to_string()
+        } else if filled.len() == lost.len() {
+            "Your library file was damaged. VYBE kept everything it could read and took the rest from the last backup.".to_string()
+        } else {
+            "Your library file was damaged. VYBE kept everything it could read; some data could not be recovered. The damaged file was kept next to it.".to_string()
+        };
+        Ok((db, Some(msg)))
     }
 
-    fn open_checked(path: &Path) -> AppResult<Self> {
-        let db = Self::open(path)?;
-        let check: String = db.conn.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
-        if check != "ok" {
-            return Err(format!("integrity check failed: {check}").into());
+    /// Open, retrying while another connection holds a lock.
+    fn open_retrying(path: &Path, wait: std::time::Duration) -> AppResult<Self> {
+        let deadline = std::time::Instant::now() + wait;
+        loop {
+            match Self::open(path) {
+                Err(e) if is_busy(&e) && std::time::Instant::now() < deadline => {
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                }
+                other => return other,
+            }
         }
-        Ok(db)
+    }
+
+    /// `None` when healthy, otherwise SQLite's description of the damage.
+    fn quick_check(&self) -> AppResult<Option<String>> {
+        let check: String = self.conn.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
+        Ok((check != "ok").then_some(check))
+    }
+
+    fn file_is_healthy(path: &Path) -> bool {
+        Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .and_then(|c| c.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0)))
+            .map(|r| r == "ok")
+            .unwrap_or(false)
+    }
+
+    /// Copy every readable table from a damaged file. Returns the tables
+    /// that could not be read at all.
+    fn salvage_from(&mut self, damaged: &Path) -> Vec<&'static str> {
+        let mut lost = Vec::new();
+        for table in TABLES {
+            if let Err(e) = self.copy_table_from(damaged, table) {
+                eprintln!("[vybe] salvage {table}: {e}");
+                lost.push(table);
+            }
+        }
+        lost
+    }
+
+    /// `INSERT OR IGNORE` all rows of `table` from another library file.
+    fn copy_table_from(&self, file: &Path, table: &str) -> AppResult<()> {
+        self.conn.execute("PRAGMA foreign_keys = OFF", [])?;
+        self.conn
+            .execute("ATTACH DATABASE ?1 AS other", params![file.to_string_lossy()])?;
+        let res = self.conn.execute(
+            &format!("INSERT OR IGNORE INTO main.{table} SELECT * FROM other.{table}"),
+            [],
+        );
+        let _ = self.conn.execute("DETACH DATABASE other", []);
+        let _ = self.conn.execute("PRAGMA foreign_keys = ON", []);
+        res.map(|_| ()).map_err(Into::into)
     }
 
     /// Consistent copy of the whole database (safe while in use).
@@ -175,6 +318,14 @@ impl Db {
             .execute("VACUUM INTO ?1", params![tmp.to_string_lossy()])?;
         std::fs::rename(&tmp, dest).map_err(|e| format!("backup: {e}"))?;
         Ok(())
+    }
+
+    /// Fold the write-ahead log back into the main file (on exit), so no
+    /// journal is left lying next to the library.
+    pub fn checkpoint(&self) {
+        if let Err(e) = self.conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(())) {
+            eprintln!("[vybe] db checkpoint: {e}");
+        }
     }
 
     #[cfg(test)]
@@ -249,7 +400,7 @@ impl Db {
         if version < SCHEMA_VERSION {
             conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
         }
-        Ok(Self { conn })
+        Ok(Self { conn, _lock: None })
     }
 
     // ---------- settings ----------
@@ -913,33 +1064,124 @@ mod tests {
         assert_eq!(db.stats(None, 0).unwrap().plays, 0);
     }
 
-    #[test]
-    fn recovers_damaged_file_from_backup() {
-        let dir = std::env::temp_dir().join(format!("vybe-test-{}", now_ms()));
+    fn temp_lib(tag: &str) -> (PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("vybe-test-{tag}-{}", now_ms()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("vybe.db");
+        (dir, path)
+    }
+
+    fn corrupt_files(dir: &Path) -> bool {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .any(|e| e.file_name().to_string_lossy().contains(".corrupt-"))
+    }
+
+    const SHORT: std::time::Duration = std::time::Duration::from_millis(600);
+
+    #[test]
+    fn recovers_damaged_file_from_backup() {
+        let (dir, path) = temp_lib("backup");
         {
             let (db, msg) = Db::open_or_recover(&path).unwrap();
             assert!(msg.is_none());
             db.set_favorite(&track("a"), true).unwrap();
         }
-        // Next healthy start backs up the favourite.
+        // Next healthy start backs up the favourite (and rotates the old one).
         drop(Db::open_or_recover(&path).unwrap());
         assert!(path.with_extension("backup.db").exists());
+        assert!(path.with_extension("backup.prev.db").exists());
         // Damage the file: keep the header, drop the rest.
         let bytes = std::fs::read(&path).unwrap();
         std::fs::write(&path, &bytes[..4096]).unwrap();
+
+        let (db, msg) = Db::open_or_recover(&path).unwrap();
+        assert!(msg.unwrap().contains("damaged"));
+        assert!(db.is_favorite("a").unwrap());
+        assert!(corrupt_files(&dir));
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn busy_library_is_never_treated_as_damaged() {
+        let (dir, path) = temp_lib("busy");
+        {
+            let (db, _) = Db::open_or_recover(&path).unwrap();
+            db.set_favorite(&track("a"), true).unwrap();
+        }
+        // Another connection holds an exclusive lock (e.g. a process that
+        // is still shutting down).
+        let other = Connection::open(&path).unwrap();
+        other.execute_batch("BEGIN EXCLUSIVE;").unwrap();
+        // Either it opens (WAL lets readers in) or it reports an error, but
+        // it must never move the file aside or lose data.
+        if let Ok((db, msg)) = Db::open_or_recover_with(&path, SHORT) {
+            assert!(msg.is_none());
+            drop(db);
+        }
+        assert!(!corrupt_files(&dir), "a busy library must not be moved aside");
+        other.execute_batch("COMMIT;").unwrap();
+        drop(other);
+        let (db, msg) = Db::open_or_recover(&path).unwrap();
+        assert!(msg.is_none());
+        assert!(db.is_favorite("a").unwrap());
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn second_instance_waits_for_the_library() {
+        let (dir, path) = temp_lib("lock");
+        let (first, _) = Db::open_or_recover(&path).unwrap();
+        let err = Db::open_or_recover_with(&path, SHORT).err().unwrap();
+        assert!(err.to_string().contains("Another VYBE"));
+        drop(first);
+        assert!(Db::open_or_recover_with(&path, SHORT).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn salvages_readable_tables_and_fills_the_rest_from_backup() {
+        let (dir, path) = temp_lib("salvage");
+        {
+            let (db, _) = Db::open_or_recover(&path).unwrap();
+            let p = db.start_play(&track("a"), 1_000).unwrap();
+            db.add_listened(p, 60_000).unwrap();
+        }
+        // Backup now has the first play.
+        drop(Db::open_or_recover(&path).unwrap());
+        {
+            let (db, _) = Db::open_or_recover(&path).unwrap();
+            // Added after the backup: must survive via salvage.
+            for id in ["b", "c", "d"] {
+                db.set_favorite(&track(id), true).unwrap();
+            }
+            db.checkpoint();
+        }
+        // Wreck only the `plays` table's root page.
+        let root: i64 = Connection::open(&path)
+            .unwrap()
+            .query_row("SELECT rootpage FROM sqlite_master WHERE name = 'plays'", [], |r| r.get(0))
+            .unwrap();
+        let mut bytes = std::fs::read(&path).unwrap();
+        let start = (root as usize - 1) * 4096;
+        bytes[start..start + 4096].fill(0xAB);
+        std::fs::write(&path, &bytes).unwrap();
         let _ = std::fs::remove_file(format!("{}-wal", path.display()));
         let _ = std::fs::remove_file(format!("{}-shm", path.display()));
 
         let (db, msg) = Db::open_or_recover(&path).unwrap();
-        assert!(msg.unwrap().contains("restored"));
-        assert!(db.is_favorite("a").unwrap());
-        let kept = std::fs::read_dir(&dir)
-            .unwrap()
-            .filter_map(|e| e.ok())
-            .any(|e| e.file_name().to_string_lossy().contains(".corrupt-"));
-        assert!(kept);
+        assert!(msg.unwrap().contains("damaged"));
+        // Newer favourites came from the damaged file itself...
+        for id in ["b", "c", "d"] {
+            assert!(db.is_favorite(id).unwrap(), "favorite {id} lost");
+        }
+        // ...and the unreadable plays from the backup.
+        assert_eq!(db.stats(None, 0).unwrap().plays, 1);
+        assert_eq!(db.quick_check().unwrap(), None);
         drop(db);
         let _ = std::fs::remove_dir_all(&dir);
     }
