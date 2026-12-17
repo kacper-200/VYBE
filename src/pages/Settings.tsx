@@ -18,6 +18,7 @@ import {
 import { Segmented, Toggle, useAction, useToast } from "../components/ui";
 import { IconReload } from "../components/Icons";
 import { UpdatesCard } from "../components/Updates";
+import { ObsCard } from "../components/Obs";
 
 // ---------- shortcut recorder ----------
 
@@ -365,6 +366,8 @@ export function SettingsPage({
           />
         </fieldset>
       </section>
+
+      <ObsCard payload={payload} onPayload={onPayload} />
 
       <section className="card">
         <h3>{t("Global shortcuts")}</h3>

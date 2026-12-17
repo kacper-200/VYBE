@@ -1,10 +1,11 @@
+import type { ReactNode } from "react";
 import type { PlayerState } from "../lib/api";
 import { t } from "../lib/i18n";
 import { Artwork } from "./ui";
 import { FavButton, PlayerFoot, Progress, Transport, Volume } from "../pages/Player";
 
 /** Wide layout: always-visible "now playing" bar with every control. */
-export function NowBar({ p, onOpenPlayer }: { p: PlayerState; onOpenPlayer: () => void }) {
+export function NowBar({ p, onOpenPlayer, extra }: { p: PlayerState; onOpenPlayer: () => void; extra?: ReactNode }) {
   const trk = p.track;
   return (
     <footer className="nowbar" aria-label={t("Now playing")}>
@@ -26,6 +27,7 @@ export function NowBar({ p, onOpenPlayer }: { p: PlayerState; onOpenPlayer: () =
       </div>
       <div className="nowbar-side">
         <Volume p={p} />
+        {extra}
         <PlayerFoot p={p} />
       </div>
     </footer>

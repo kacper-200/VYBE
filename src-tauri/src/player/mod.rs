@@ -232,6 +232,8 @@ pub fn update(app: &AppHandle, f: impl FnOnce(&mut PlayerState)) {
         }
     }
     broadcast(app, &snapshot);
+    // Keep the stream volume in OBS steady (cheap: the worker dedups).
+    crate::obs::sync();
     if popup {
         crate::overlay::popup(app);
     }

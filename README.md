@@ -34,6 +34,9 @@
 - **Three layouts**: a compact window, a wide one with a side menu and a now-playing bar, or two
   columns with the player next to your library.
 - **Lyrics**: song lyrics under the player, from YouTube Music's Lyrics tab (can be turned off).
+- **Separate stream volume (OBS)**: set how loud the music is on stream independently of what
+  you hear. VYBE adjusts its audio source in OBS through OBS's built-in WebSocket server (OBS 28+)
+  and can create that source for you. No extra audio software needed.
 - **Polish and English**: the interface follows your Windows language, or pick one in Settings.
 - **Discord status**: shows "Listening to VYBE" with the current song (optional).
 - **Game-friendly**: no stutter while a game is focused, low CPU/RAM use, optional
@@ -89,6 +92,20 @@ If another program already uses a combination, VYBE tells you in Settings so you
 another one. On keyboards with **AltGr** (Polish, German, Czech, …) Windows treats Ctrl+Alt+key
 as AltGr+key, so VYBE refuses combinations that would type a character, such as Ctrl+Alt+O,
 which is "ó" on a Polish keyboard.
+
+## Stream volume in OBS
+
+Keep the music on stream at its own level, no matter how loud you listen:
+
+1. In OBS (28 or newer): **Tools → WebSocket Server Settings → Enable WebSocket server**.
+   Click **Show Connect Info** and copy the password.
+2. In VYBE: **Settings → Stream volume (OBS)**, turn it on and paste the password.
+3. Click **Create VYBE source in OBS** (or pick an existing source that captures VYBE).
+4. Set **On stream**. The slider also appears under the volume on the player.
+
+VYBE then sets the OBS source's volume so the stream stays at that level when you change your
+own volume. If OBS also records **Desktop Audio**, the music gets there too at your own volume:
+capture your game with **Application Audio Capture** instead, or mute Desktop Audio.
 
 ## Troubleshooting
 

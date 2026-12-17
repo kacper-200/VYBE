@@ -10,6 +10,7 @@ import { IconClose, IconDisc, IconLayers, IconLibrary, IconMinus, IconSettings }
 import { ToastProvider, useAction, useToast } from "./components/ui";
 import { hasPendingUpdate, useUpdateState } from "./components/Updates";
 import { NowBar } from "./components/NowBar";
+import { StreamVolumeSlider } from "./components/Obs";
 
 type Page = "player" | "library" | "settings";
 
@@ -89,6 +90,7 @@ function Shell() {
   const s = settings.settings;
   const titleBar = <TitleBar overlayOn={overlayVisible} overlayEnabled={s.overlay.enabled} />;
   const library = <LibraryPage p={player} />;
+  const streamVol = s.obs.enabled ? <StreamVolumeSlider settings={s} onPayload={setSettings} compact /> : undefined;
   const settingsPage = <SettingsPage payload={settings} onPayload={setSettings} overlayVisible={overlayVisible} />;
 
   if (s.layout === "wide") {
@@ -109,7 +111,7 @@ function Shell() {
             </div>
           </main>
         </div>
-        <NowBar p={player} onOpenPlayer={() => setPage("player")} />
+        <NowBar p={player} onOpenPlayer={() => setPage("player")} extra={streamVol} />
       </div>
     );
   }
@@ -122,7 +124,7 @@ function Shell() {
         {titleBar}
         <div className="split-body">
           <section className="split-left content" aria-label={t("Player")}>
-            <PlayerPage p={player} showLyrics={s.lyrics} />
+            <PlayerPage p={player} showLyrics={s.lyrics} extra={streamVol} />
           </section>
           <section className="split-right">
             <nav className="split-tabs" aria-label={t("Main")}>
@@ -143,7 +145,7 @@ function Shell() {
     <div className="app">
       {titleBar}
       <main className="content">
-        {page === "player" && <PlayerPage p={player} showLyrics={s.lyrics} />}
+        {page === "player" && <PlayerPage p={player} showLyrics={s.lyrics} extra={streamVol} />}
         {page === "library" && library}
         {page === "settings" && settingsPage}
       </main>

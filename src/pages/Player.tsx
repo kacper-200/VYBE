@@ -389,10 +389,13 @@ export function PlayerPage({
   p,
   showLyrics,
   variant = "full",
+  extra,
 }: {
   p: PlayerState;
   showLyrics: boolean;
   variant?: "full" | "showcase";
+  /** Shown under the volume (e.g. the OBS stream volume). */
+  extra?: React.ReactNode;
 }) {
   if (variant === "showcase") {
     return (
@@ -423,6 +426,7 @@ export function PlayerPage({
       <Progress p={p} />
       <Transport p={p} />
       <Volume p={p} />
+      {extra}
       <PlayerFoot p={p} />
       {showLyrics && <LyricsPanel p={p} />}
     </div>

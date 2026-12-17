@@ -139,10 +139,31 @@ export function AddToPlaylist({ track, current, compact }: { track?: Track; curr
   const [name, setName] = useState("");
   const run = useAction();
   const ref = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = useState<React.CSSProperties>({});
+
+  // Fixed to the window (not the scrolling column), flipped to stay on screen.
+  const place = () => {
+    const r = btn.current?.getBoundingClientRect();
+    if (!r) return;
+    const W = 230;
+    const H = 260;
+    const left = Math.max(8, Math.min(r.right - W, window.innerWidth - W - 8));
+    const below = window.innerHeight - r.bottom;
+    setPos(
+      below >= H || below >= r.top
+        ? { left, top: r.bottom + 6, bottom: "auto" }
+        : { left, top: "auto", bottom: window.innerHeight - r.top + 6 },
+    );
+  };
 
   useEffect(() => {
     if (!open) return;
+    place();
     api.listPlaylists().then(setLists).catch(() => setLists([]));
+    const reposition = () => place();
+    window.addEventListener("resize", reposition);
+    window.addEventListener("scroll", reposition, true);
     const close = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
@@ -152,6 +173,8 @@ export function AddToPlaylist({ track, current, compact }: { track?: Track; curr
     return () => {
       document.removeEventListener("mousedown", close);
       document.removeEventListener("keydown", esc);
+      window.removeEventListener("resize", reposition);
+      window.removeEventListener("scroll", reposition, true);
     };
   }, [open]);
 
@@ -175,6 +198,7 @@ export function AddToPlaylist({ track, current, compact }: { track?: Track; curr
   return (
     <div className="popover-anchor" ref={ref}>
       <button
+        ref={btn}
         className={compact ? "icon-btn sm" : "icon-btn"}
         title={t("Add to playlist")}
         aria-label={t("Add to playlist")}
@@ -185,7 +209,7 @@ export function AddToPlaylist({ track, current, compact }: { track?: Track; curr
         <IconListAdd size={compact ? 16 : 20} />
       </button>
       {open && (
-        <div className="popover" role="menu">
+        <div className="popover popover-fixed" role="menu" style={pos}>
           <div className="popover-title">{t("Add to playlist")}</div>
           <div className="popover-list">
             {lists.length === 0 && <div className="muted small pad">{t("No playlists yet")}</div>}

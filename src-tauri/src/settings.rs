@@ -154,6 +154,43 @@ impl Default for DiscordSettings {
     }
 }
 
+/// Separate music volume for the stream, applied to an OBS audio source
+/// through OBS's built-in WebSocket server (OBS 28+).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ObsSettings {
+    pub enabled: bool,
+    pub host: String,
+    pub port: u16,
+    /// OBS WebSocket server password (stored locally like the other settings).
+    pub password: String,
+    /// Name of the OBS audio source that captures VYBE.
+    pub source: String,
+    /// How loud the music should be on stream, 0–100, independent of the
+    /// volume you hear.
+    pub stream_volume: f64,
+}
+
+impl Default for ObsSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            host: "127.0.0.1".into(),
+            port: 4455,
+            password: String::new(),
+            source: "VYBE".into(),
+            stream_volume: 50.0,
+        }
+    }
+}
+
+impl ObsSettings {
+    /// Fields that need a new connection when they change.
+    pub fn connection_key(&self) -> (bool, &str, u16, &str) {
+        (self.enabled, self.host.as_str(), self.port, self.password.as_str())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
@@ -170,6 +207,7 @@ pub struct Settings {
     pub overlay: OverlaySettings,
     pub shortcuts: Shortcuts,
     pub discord: DiscordSettings,
+    pub obs: ObsSettings,
     /// GPU acceleration for VYBE's WebViews (applied on restart). Turning it
     /// off avoids GPU contention with games at the cost of some CPU.
     pub hardware_acceleration: bool,
@@ -203,6 +241,7 @@ impl Default for Settings {
             overlay: OverlaySettings::default(),
             shortcuts: Shortcuts::default(),
             discord: DiscordSettings::default(),
+            obs: ObsSettings::default(),
             hardware_acceleration: true,
             auto_update: true,
             language: "auto".into(),
@@ -233,6 +272,18 @@ impl Settings {
         if !["auto", "en", "pl"].contains(&self.language.as_str()) {
             self.language = "auto".into();
         }
+        if !self.obs.stream_volume.is_finite() {
+            self.obs.stream_volume = 50.0;
+        }
+        self.obs.stream_volume = self.obs.stream_volume.clamp(0.0, 100.0).round();
+        self.obs.host = self.obs.host.trim().chars().take(100).collect();
+        if self.obs.host.is_empty() {
+            self.obs.host = "127.0.0.1".into();
+        }
+        if self.obs.port == 0 {
+            self.obs.port = 4455;
+        }
+        self.obs.source = self.obs.source.trim().chars().take(100).collect();
         if !["standard", "wide", "split"].contains(&self.layout.as_str()) {
             self.layout = "standard".into();
         }

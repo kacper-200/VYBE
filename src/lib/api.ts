@@ -37,6 +37,26 @@ export interface Shortcuts {
 }
 export type ShortcutKey = keyof Shortcuts;
 
+export interface ObsSettings {
+  enabled: boolean;
+  host: string;
+  port: number;
+  password: string;
+  source: string;
+  streamVolume: number;
+}
+
+export type ObsState = "off" | "connecting" | "connected" | "auth-failed" | "unreachable" | "source-missing" | "error";
+export interface ObsStatus {
+  state: ObsState;
+  detail: string | null;
+  version: string | null;
+}
+export interface ObsInput {
+  name: string;
+  kind: string;
+}
+
 export interface Settings {
   startWithWindows: boolean;
   minimizeToTray: boolean;
@@ -49,6 +69,7 @@ export interface Settings {
   overlay: OverlaySettings;
   shortcuts: Shortcuts;
   discord: { enabled: boolean; showButton: boolean };
+  obs: ObsSettings;
   hardwareAcceleration: boolean;
   autoUpdate: boolean;
   language: "auto" | "en" | "pl";
@@ -216,6 +237,9 @@ export const api = {
   clearHistory: () => invoke<void>("clear_history"),
   stats: (period: StatsPeriod) => invoke<Stats>("get_stats", { period }),
   clearStats: () => invoke<void>("clear_stats"),
+  obsStatus: () => invoke<ObsStatus>("obs_status"),
+  obsListInputs: () => invoke<ObsInput[]>("obs_list_inputs"),
+  obsCreateSource: () => invoke<string>("obs_create_source"),
 
   minimize: () => invoke<void>("main_minimize"),
   quit: () => invoke<void>("quit_app"),
@@ -237,6 +261,7 @@ export const EVT = {
   navigate: "vybe://navigate",
   overlayVisible: "vybe://overlay-visible",
   overlayPopup: "vybe://overlay-popup",
+  obs: "vybe://obs",
   update: "vybe://update",
   lyrics: "vybe://lyrics",
   import: "vybe://import",

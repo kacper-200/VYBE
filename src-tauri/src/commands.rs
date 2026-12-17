@@ -375,6 +375,25 @@ pub fn clear_stats(app: AppHandle) -> AppResult<()> {
     Ok(())
 }
 
+#[tauri::command]
+pub fn obs_status() -> crate::obs::ObsStatus {
+    crate::obs::status()
+}
+
+#[tauri::command]
+pub async fn obs_list_inputs() -> AppResult<Vec<crate::obs::ObsInput>> {
+    tauri::async_runtime::spawn_blocking(crate::obs::list_inputs)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn obs_create_source() -> AppResult<String> {
+    tauri::async_runtime::spawn_blocking(crate::obs::create_source)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 // ---------------- app / window ----------------
 
 #[tauri::command]

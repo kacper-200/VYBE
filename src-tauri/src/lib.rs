@@ -6,6 +6,7 @@ mod db;
 mod discord;
 mod error;
 mod i18n;
+mod obs;
 mod overlay;
 mod player;
 mod settings;
@@ -40,6 +41,9 @@ pub static DB_NOTICE: OnceLock<String> = OnceLock::new();
 ///   YouTube Music window, and Chromium would otherwise deprioritise it
 ///   (lower priority, Efficiency mode, throttled timers) until it starves the
 ///   audio buffer — heard as stutter that stops when Start is opened;
+/// - audio played by the WebView2 browser process itself (a direct child of
+///   VYBE) instead of Edge's sandboxed audio service, which OBS "Application
+///   Audio Capture" can't record;
 /// - optionally no GPU, so the player never competes with the game's GPU.
 pub fn browser_args() -> &'static str {
     BROWSER_ARGS.get_or_init(|| build_browser_args(true))
@@ -47,7 +51,7 @@ pub fn browser_args() -> &'static str {
 
 fn build_browser_args(hardware_acceleration: bool) -> String {
     let mut a = String::from(
-        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion,IntensiveWakeUpThrottling,UseEcoQoSForBackgroundProcess --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows",
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion,IntensiveWakeUpThrottling,UseEcoQoSForBackgroundProcess,AudioServiceOutOfProcess --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows",
     );
     if !hardware_acceleration {
         a.push_str(" --disable-gpu --disable-gpu-compositing");
@@ -195,6 +199,11 @@ pub fn apply_settings(app: &AppHandle, incoming: Settings) -> AppResult<Settings
     if old.language != new.language {
         tray::refresh_labels(app);
     }
+    if old.obs.connection_key() != new.obs.connection_key() {
+        obs::reconfigure();
+    } else if old.obs != new.obs {
+        obs::sync();
+    }
     if old.layout != new.layout {
         apply_layout(app, &new.layout);
     }
@@ -227,6 +236,7 @@ pub fn show_main(app: &AppHandle, page: Option<&str>) -> AppResult<()> {
 pub fn prepare_exit(app: &AppHandle) {
     save_now(app);
     player::stats::flush(app);
+    obs::stop();
     if let Some(d) = app.state::<AppState>().discord.lock_safe().as_ref() {
         d.stop();
     }
@@ -299,6 +309,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     tray::build(&handle)?;
     player::stats::start_heartbeat(handle.clone());
+    obs::start(handle.clone());
     for (k, e) in shortcuts::apply(&handle, &settings.shortcuts) {
         eprintln!("[vybe] shortcut {k}: {e}");
     }
@@ -398,6 +409,9 @@ pub fn run() {
             commands::list_history,
             commands::clear_history,
             commands::get_stats,
+            commands::obs_status,
+            commands::obs_list_inputs,
+            commands::obs_create_source,
             commands::clear_stats,
             commands::main_minimize,
             commands::quit_app,
