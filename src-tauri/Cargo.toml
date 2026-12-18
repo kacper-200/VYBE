@@ -13,7 +13,9 @@ edition = "2024"
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "vybe_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Desktop only needs the Rust library; staticlib/cdylib (for mobile) cost
+# ~1 GB of build output per build variant.
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
