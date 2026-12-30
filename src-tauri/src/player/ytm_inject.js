@@ -68,7 +68,94 @@
     const mp = document.getElementById('movie_player');
     return mp && typeof mp.setVolume === 'function' ? mp : null;
   };
-  const volumeState = () => {
+  // The volume the user chose. Every VYBE queue track is a fresh page load, and
+  // the page starts each one at its own default (100), so this has to be known
+  // before any media element exists: sessionStorage carries it across page
+  // loads, and VYBE passes the saved value when it creates the window.
+  const VOLUME_KEY = '__vybe_volume';
+  const validVolume = (n) => (typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n) : null);
+  let wanted = validVolume(window.__vybeInitialVolume);
+  try {
+    const saved = sessionStorage.getItem(VOLUME_KEY);
+    if (saved !== null && validVolume(Number(saved)) !== null) wanted = validVolume(Number(saved));
+  } catch (_) {}
+  const remember = (n) => {
+    wanted = n;
+    try { sessionStorage.setItem(VOLUME_KEY, String(n)); } catch (_) {}
+  };
+
+  // Only the user may change the volume from inside the page: YouTube Music's
+  // slider (drag, click, wheel) or its -/= shortcuts. Anything else is the
+  // page initialising itself.
+  let sliderHeld = false;
+  let userVolumeAt = -Infinity;
+  const userAdjusting = () => sliderHeld || performance.now() - userVolumeAt < 1000;
+  const onVolumeControl = (e) => e.composedPath().some((el) =>
+    /volume/i.test(`${el.id || ''} ${(el.getAttribute && el.getAttribute('class')) || ''}`));
+  document.addEventListener('pointerdown', (e) => {
+    if (e.isTrusted && onVolumeControl(e)) { sliderHeld = true; userVolumeAt = performance.now(); }
+  }, true);
+  for (const ev of ['pointerup', 'pointercancel']) {
+    document.addEventListener(ev, () => {
+      if (sliderHeld) { sliderHeld = false; userVolumeAt = performance.now(); }
+    }, true);
+  }
+  document.addEventListener('wheel', (e) => {
+    if (e.isTrusted && onVolumeControl(e)) userVolumeAt = performance.now();
+  }, { capture: true, passive: true });
+  document.addEventListener('keydown', (e) => {
+    if (e.isTrusted && (['-', '=', '+'].includes(e.key) || onVolumeControl(e))) userVolumeAt = performance.now();
+  }, true);
+
+  // Hard ceiling, applied before a single sample is heard: the element never
+  // gets louder than the chosen volume, whatever the page sets. (The player
+  // may go lower: it normalises loud tracks.)
+  let volumeDesc = null;
+  try {
+    const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume');
+    if (d && d.get && d.set) {
+      Object.defineProperty(HTMLMediaElement.prototype, 'volume', {
+        configurable: true,
+        enumerable: d.enumerable,
+        get() { return d.get.call(this); },
+        set(v) { d.set.call(this, wanted !== null && !userAdjusting() && v > wanted / 100 ? wanted / 100 : v); },
+      });
+      volumeDesc = d;
+    }
+  } catch (_) { /* best effort */ }
+
+  const setPlayerVolume = (mp, n) => {
+    // The ceiling may have lowered the element while the player still thinks
+    // it is at `n`; step away first so the player really applies it.
+    if (Number(mp.getVolume()) === n) mp.setVolume(n > 0 ? n - 1 : 1);
+    mp.setVolume(n);
+  };
+
+  // Bring the page back to the chosen volume. Bounded, so it can never end up
+  // in an endless tug-of-war with the page (the ceiling holds regardless).
+  let fixes = [];
+  const enforceVolume = (el) => {
+    if (wanted === null || userAdjusting()) return;
+    const cap = wanted / 100;
+    if (el && volumeDesc && volumeDesc.get.call(el) > cap + 0.001) volumeDesc.set.call(el, cap);
+    const mp = player();
+    try {
+      if (!mp || Number(mp.getVolume()) === wanted) return;
+      const now = performance.now();
+      fixes = fixes.filter((t) => now - t < 3000);
+      if (fixes.length >= 10) return;
+      fixes.push(now);
+      mp.setVolume(wanted);
+    } catch (_) {}
+  };
+  // Called for every `volumechange`: adopt the user's own change, undo others.
+  const volumeChanged = (el) => {
+    if (!userAdjusting()) { enforceVolume(el); return; }
+    const n = validVolume(pageVolume().volume);
+    if (n !== null) remember(n);
+  };
+
+  const pageVolume = () => {
     const mp = player();
     const v = video();
     try {
@@ -76,12 +163,21 @@
     } catch (_) {}
     return v ? { volume: Math.round(v.volume * 100), muted: v.muted } : { volume: null, muted: false };
   };
+  // Report the chosen volume, never the page's momentary default.
+  const volumeState = () => {
+    const s = pageVolume();
+    if (s.volume !== null && wanted !== null && !userAdjusting()) s.volume = wanted;
+    return s;
+  };
   const setVolume = (n) => {
     n = Math.max(0, Math.min(100, Math.round(n)));
+    sliderHeld = false;
+    userVolumeAt = -Infinity;
+    remember(n);
     const mp = player();
     const v = video();
     if (mp) {
-      mp.setVolume(n);
+      setPlayerVolume(mp, n);
       if (n > 0 && mp.isMuted()) mp.unMute();
     } else if (v) {
       v.volume = n / 100;
@@ -89,16 +185,6 @@
     }
     // Note: YouTube Music's own slider is not touched; writing to it can make
     // the page re-apply its older value and fight the change.
-  };
-
-  // Volume VYBE wants restored after a page load; applied once the media
-  // element starts (YouTube Music initialises its own volume first).
-  let pendingVolume = null;
-  const applyPending = () => {
-    if (pendingVolume == null) return;
-    const n = pendingVolume;
-    pendingVolume = null;
-    setVolume(n);
   };
 
   // YouTube Music plays gapless: the next track is appended to the same
@@ -199,6 +285,7 @@
       stillThere: stillThereVisible(),
       repeat: repeatMode(),
       ...volumeState(),
+      chosenVolume: wanted,
     };
   };
 
@@ -342,10 +429,15 @@
   for (const ev of ['play', 'playing', 'pause', 'seeked', 'loadedmetadata', 'durationchange', 'ratechange', 'volumechange']) {
     document.addEventListener(ev, (e) => {
       if (!(e.target instanceof HTMLMediaElement)) return;
-      if (ev === 'playing') applyPending();
+      if (ev === 'volumechange') volumeChanged(e.target);
+      else if (ev === 'play' || ev === 'playing' || ev === 'loadedmetadata') enforceVolume(e.target);
       queue(ev);
     }, true);
   }
+  // A new element starts at full volume; lower it before it has any data.
+  document.addEventListener('loadstart', (e) => {
+    if (e.target instanceof HTMLMediaElement) enforceVolume(e.target);
+  }, true);
   document.addEventListener('ended', (e) => {
     if (e.target instanceof HTMLMediaElement) send('ended');
   }, true);
@@ -401,12 +493,6 @@
         case 'volume':
           if (Number.isFinite(arg)) setVolume(arg);
           break;
-        case 'init-volume':
-          if (Number.isFinite(arg)) {
-            pendingVolume = arg;
-            if (v && !v.paused) applyPending();
-          }
-          return; // no report needed
         case 'volume-step':
           if (Number.isFinite(arg)) setVolume((volumeState().volume ?? 50) + arg);
           break;

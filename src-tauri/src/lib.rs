@@ -257,12 +257,29 @@ pub fn quit(app: &AppHandle) {
     app.exit(0);
 }
 
+/// The user's library. Debug builds never open it: they work on their own
+/// copy in `dev/`, seeded once from the last backup (a self-contained file,
+/// unlike the live database with its journal). Delete `dev/` to reseed.
+fn library_path(dir: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    if !cfg!(debug_assertions) {
+        return Ok(dir.join("vybe.db"));
+    }
+    let dev = dir.join("dev");
+    std::fs::create_dir_all(&dev)?;
+    let path = dev.join("vybe.db");
+    let backup = dir.join("vybe.backup.db");
+    if !path.exists() && backup.exists() {
+        std::fs::copy(&backup, &path)?;
+    }
+    Ok(path)
+}
+
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
     // %APPDATA%\pl.veltrona.vybe — per Windows user, never a hardcoded path.
     let dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&dir)?;
-    let (db, db_notice) = Db::open_or_recover(&dir.join("vybe.db"))?;
+    let (db, db_notice) = Db::open_or_recover(&library_path(&dir)?)?;
     if let Some(n) = db_notice {
         let _ = DB_NOTICE.set(n);
     }
@@ -440,6 +457,22 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn debug_builds_use_their_own_library_copy() {
+        let dir = std::env::temp_dir().join(format!("vybe-test-dev-{}", crate::db::now_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("vybe.db"), b"live").unwrap();
+        std::fs::write(dir.join("vybe.backup.db"), b"backup").unwrap();
+        let p = super::library_path(&dir).unwrap();
+        assert_eq!(p, dir.join("dev").join("vybe.db"));
+        assert_eq!(std::fs::read(&p).unwrap(), b"backup");
+        // Seeded once: later starts keep the test library.
+        std::fs::write(&p, b"changed").unwrap();
+        assert_eq!(std::fs::read(super::library_path(&dir).unwrap()).unwrap(), b"changed");
+        assert_eq!(std::fs::read(dir.join("vybe.db")).unwrap(), b"live");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn browser_args_disable_throttling_and_optionally_gpu() {
         let on = super::build_browser_args(true);

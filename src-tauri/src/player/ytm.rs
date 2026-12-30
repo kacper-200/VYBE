@@ -18,9 +18,6 @@ pub const HOME: &str = "https://music.youtube.com/";
 const INJECT: &str = include_str!("ytm_inject.js");
 
 static LOAD_GEN: AtomicU64 = AtomicU64::new(0);
-/// When the current player page finished loading (ms); volume events right
-/// after a load are YouTube Music's own initialisation, not user changes.
-static PAGE_LOADED_AT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 
 /// Hosts the YouTube Music window may navigate to (sign-in & consent flows).
 fn allowed_host(host: &str) -> bool {
@@ -32,6 +29,15 @@ fn allowed_host(host: &str) -> bool {
         || h.ends_with(".google.com")
         || h.starts_with("accounts.google.")
         || h.ends_with(".gstatic.com")
+}
+
+/// The bridge, told the saved volume up front so the very first track can't
+/// start at YouTube Music's default (100). Later changes live in the page.
+fn bridge_script(volume: Option<f64>) -> String {
+    match volume.filter(|v| v.is_finite()) {
+        Some(v) => format!("window.__vybeInitialVolume={};\n{INJECT}", v.clamp(0.0, 100.0).round()),
+        None => INJECT.to_string(),
+    }
 }
 
 pub fn window(app: &AppHandle) -> Option<WebviewWindow> {
@@ -54,13 +60,14 @@ pub fn ensure_window(app: &AppHandle, show: bool) -> AppResult<WebviewWindow> {
     let app_nav = app.clone();
     let app_load = app.clone();
     let url: Url = HOME.parse().map_err(|_| "bad url")?;
+    let volume = app.state::<AppState>().settings.lock_safe().volume;
     let w = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(url))
         .title("VYBE · YouTube Music")
         .inner_size(1180.0, 780.0)
         .min_inner_size(720.0, 520.0)
         .visible(show)
         .focused(show)
-        .initialization_script(INJECT)
+        .initialization_script(bridge_script(volume))
         .additional_browser_args(crate::browser_args())
         .on_navigation(move |url| {
             let ok = url.scheme() == "about"
@@ -102,11 +109,6 @@ fn on_page_load(app: &AppHandle, ev: PageLoadEvent, url: &Url) {
                     p.can_control = false;
                 });
                 return;
-            }
-            PAGE_LOADED_AT.store(now_ms(), Ordering::SeqCst);
-            let wanted = app.state::<AppState>().settings.lock_safe().volume;
-            if let (Some(v), Some(w)) = (wanted, window(app)) {
-                let _ = w.eval(format!("window.__vybe&&window.__vybe.cmd('init-volume',{v})"));
             }
             // New renderer processes may exist now: keep them un-throttled.
             #[cfg(windows)]
@@ -264,6 +266,9 @@ pub struct YtmReport {
     pub ad: bool,
     #[serde(default)]
     pub volume: Option<f64>,
+    /// Volume picked by the user (0-100); `None` until they pick one.
+    #[serde(default)]
+    pub chosen_volume: Option<f64>,
     #[serde(default)]
     pub muted: bool,
     #[serde(default)]
@@ -278,8 +283,8 @@ fn clip(s: Option<String>) -> Option<String> {
 pub fn handle_report(app: &AppHandle, r: YtmReport) {
     #[cfg(debug_assertions)]
     eprintln!(
-        "[vybe] ytm report {}: repeat={:?} ad={} app={} id={:?} title={:?} playing={} pos={:?} dur={:?} login={:?}",
-        r.reason, r.repeat, r.ad, r.has_player, r.video_id, r.title, r.playing, r.position, r.duration, r.logged_in
+        "[vybe] ytm report {}: repeat={:?} ad={} app={} id={:?} title={:?} playing={} pos={:?} dur={:?} login={:?} vol={:?}/{:?}",
+        r.reason, r.repeat, r.ad, r.has_player, r.video_id, r.title, r.playing, r.position, r.duration, r.logged_in, r.volume, r.chosen_volume
     );
     LOAD_GEN.fetch_add(1, Ordering::SeqCst); // the page is alive: cancel the watchdog
     #[cfg(windows)]
@@ -288,21 +293,20 @@ pub fn handle_report(app: &AppHandle, r: YtmReport) {
     }
     let state = app.state::<AppState>();
 
-    // Remember volume changes (from VYBE or YouTube Music's own slider), but
-    // not the page's initial default right after a load.
-    if r.reason == "volumechange" && now_ms() - PAGE_LOADED_AT.load(Ordering::SeqCst) > 6000
-        && let Some(v) = r.volume.filter(|v| v.is_finite()) {
-            let v = v.clamp(0.0, 100.0).round();
-            let changed = {
-                let mut s = state.settings.lock_safe();
-                let changed = s.volume != Some(v);
-                s.volume = Some(v);
-                changed
-            };
-            if changed {
-                crate::schedule_save(app);
-            }
+    // Remember the volume the user chose, in VYBE or with YouTube Music's own
+    // slider. The bridge never reports the page's default here.
+    if let Some(v) = r.chosen_volume.filter(|v| v.is_finite()) {
+        let v = v.clamp(0.0, 100.0).round();
+        let changed = {
+            let mut s = state.settings.lock_safe();
+            let changed = s.volume != Some(v);
+            s.volume = Some(v);
+            changed
+        };
+        if changed {
+            crate::schedule_save(app);
         }
+    }
 
     let video_id = r.video_id.filter(|v| valid_video_id(v));
     let artwork = r
@@ -456,6 +460,14 @@ mod tests {
 
     fn t(id: &str, title: &str) -> Track {
         Track { id: id.into(), video_id: Some(id.into()), title: title.into(), artist: None, album: None, artwork: None, duration: Some(100.0) }
+    }
+
+    #[test]
+    fn bridge_knows_the_saved_volume_before_the_page_starts() {
+        assert!(super::bridge_script(Some(6.0)).starts_with("window.__vybeInitialVolume=6;\n"));
+        assert!(super::bridge_script(Some(400.0)).starts_with("window.__vybeInitialVolume=100;\n"));
+        assert_eq!(super::bridge_script(None), super::INJECT);
+        assert_eq!(super::bridge_script(Some(f64::NAN)), super::INJECT);
     }
 
     #[test]
