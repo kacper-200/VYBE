@@ -6,6 +6,7 @@ mod db;
 mod discord;
 mod error;
 mod i18n;
+mod library_file;
 mod obs;
 mod overlay;
 mod player;
@@ -370,6 +371,7 @@ pub fn run() {
             Some(vec!["--autostart"]),
         ))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(setup)
         .on_window_event(|window, event| {
@@ -431,6 +433,8 @@ pub fn run() {
             commands::obs_list_inputs,
             commands::obs_create_source,
             commands::clear_stats,
+            commands::export_library,
+            commands::import_library,
             commands::main_minimize,
             commands::quit_app,
             commands::restart_app,

@@ -106,7 +106,7 @@ pub struct FavoriteEntry {
 }
 
 pub struct Db {
-    conn: Connection,
+    pub(crate) conn: Connection,
     /// Held for the lifetime of the app: only one process may use the
     /// library file at a time (see [`LibraryLock`]).
     _lock: Option<LibraryLock>,

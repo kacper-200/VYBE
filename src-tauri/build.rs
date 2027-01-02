@@ -33,6 +33,8 @@ const COMMANDS: &[&str] = &[
     "clear_history",
     "get_stats",
     "clear_stats",
+    "export_library",
+    "import_library",
     "obs_status",
     "obs_list_inputs",
     "obs_create_source",

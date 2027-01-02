@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">VYBE</string>
+    <string name="listener_name">VYBE: music control</string>
+    <string name="player">Player</string>
+    <string name="library">Library</string>
+    <string name="stats">Stats</string>
+    <string name="settings">Settings</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="next">Next</string>
+    <string name="previous">Previous</string>
+    <string name="seek">Seek</string>
+    <string name="open_app">Open the music app</string>
+    <string name="youtube_music" translatable="false">YouTube Music</string>
+    <string name="spotify" translatable="false">Spotify</string>
+    <string name="any_app">Any app</string>
+    <string name="any_app_hint">Whatever is playing right now</string>
+    <string name="nothing_playing">Nothing playing</string>
+    <string name="advertisement">Advertisement</string>
+    <string name="start_something">Play something in %1$s</string>
+    <string name="connecting">Connecting…</string>
+    <string name="app_not_running">%1$s isn’t running</string>
+    <string name="unknown_artist">Unknown artist</string>
+    <string name="add_favorite">Add to favorites</string>
+    <string name="remove_favorite">Remove from favorites</string>
+    <string name="add_to_playlist">Add to playlist</string>
+    <string name="added_to">Added to %1$s</string>
+    <string name="cannot_play">Couldn’t open this track. Is the music app installed?</string>
+    <string name="access_title">Let VYBE see what’s playing</string>
+    <string name="access_text">Android only shows other apps’ music to apps with notification access. VYBE uses it for the title, cover and controls. It doesn’t read your notifications, and it has no internet access.</string>
+    <string name="access_button">Open notification access</string>
+    <string name="restricted_text">Is the switch greyed out? Android blocks it for apps installed from a file. Open App info, tap ⋮ in the corner and choose “Allow restricted settings”, then come back here.</string>
+    <string name="restricted_button">Open App info</string>
+    <string name="favorites">Favorites</string>
+    <string name="playlists">Playlists</string>
+    <string name="history">History</string>
+    <string name="no_favorites">No favorites yet.</string>
+    <string name="no_favorites_hint">Tap the heart on the player to save a track.</string>
+    <string name="no_playlists">No playlists yet.</string>
+    <string name="new_playlist">New playlist</string>
+    <string name="playlist_name">Playlist name</string>
+    <string name="create">Create</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="rename">Rename</string>
+    <string name="delete">Delete</string>
+    <string name="back">Back</string>
+    <string name="empty_playlist">This playlist is empty.</string>
+    <string name="empty_playlist_hint">Add tracks with the list button on the player.</string>
+    <string name="remove_from_playlist">Remove from playlist</string>
+    <string name="delete_playlist_title">Delete “%1$s”?</string>
+    <string name="cannot_undo">This can’t be undone.</string>
+    <string name="no_history">Nothing played yet.</string>
+    <string name="days_7">7 days</string>
+    <string name="days_30">30 days</string>
+    <string name="all_time">All time</string>
+    <string name="no_stats">No listening stats for this period yet.</string>
+    <string name="no_stats_hint">A track counts after 30 seconds. Pauses and ads don’t count.</string>
+    <string name="listening_time">Listening time</string>
+    <string name="stat_plays">Plays</string>
+    <string name="stat_tracks">Tracks</string>
+    <string name="stat_artists">Artists</string>
+    <string name="top_tracks">Top tracks</string>
+    <string name="top_artists">Top artists</string>
+    <string name="minutes" translatable="false">%1$d min</string>
+    <string name="hours_minutes" translatable="false">%1$d h %2$02d min</string>
+    <string name="counting_since">Counting since %1$s</string>
+    <string name="reset">Reset</string>
+    <string name="reset_title">Reset stats?</string>
+    <string name="reset_text">This deletes your listening stats and history on this phone. It can’t be undone.</string>
+    <string name="music_source">Music source</string>
+    <string name="not_installed">Not installed</string>
+    <string name="appearance">Appearance</string>
+    <string name="accent">Accent colour</string>
+    <string name="oled">OLED black</string>
+    <string name="access">Access</string>
+    <string name="access_on">VYBE can see your music</string>
+    <string name="access_off">VYBE can’t see your music yet</string>
+    <string name="privacy">Everything stays on this phone: VYBE has no internet permission and never reads notifications.</string>
+    <string name="about">About</string>
+    <string name="version">Version %1$s</string>
+    <string name="releases">New versions on GitHub</string>
+    <string name="shuffle">Shuffle</string>
+    <string name="stop_queue">Stop this list</string>
+    <string name="search_opened">VYBE doesn’t know this track’s link, so pick it from the results</string>
+    <string name="library_file">Library file</string>
+    <string name="library_file_hint">Bring favorites, playlists and stats over from VYBE on your PC, or keep a backup of this phone. Importing only adds, it never deletes.</string>
+    <string name="import_file">Import</string>
+    <string name="export_file">Export</string>
+    <string name="import_done">Added: %1$d favorites, %2$d playlists, %3$d plays</string>
+    <string name="import_failed">This isn’t a VYBE library file.</string>
+    <string name="export_done">Library saved</string>
+    <string name="export_failed">Couldn’t save the file</string>
+    <plurals name="tracks">
+        <item quantity="one">%d track</item>
+        <item quantity="other">%d tracks</item>
+    </plurals>
+    <plurals name="plays">
+        <item quantity="one">%d play</item>
+        <item quantity="other">%d plays</item>
+    </plurals>
+</resources>

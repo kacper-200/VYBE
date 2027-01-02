@@ -369,4 +369,11 @@ export const PL: Record<string, string> = {
     "Plik biblioteki był uszkodzony. VYBE zachowała wszystko, co dało się odczytać, a resztę wzięła z ostatniej kopii zapasowej.",
   "Your library file was damaged. VYBE kept everything it could read; some data could not be recovered. The damaged file was kept next to it.":
     "Plik biblioteki był uszkodzony. VYBE zachowała wszystko, co dało się odczytać; części danych nie udało się odzyskać. Uszkodzony plik został zachowany obok.",
+  // library file
+  "Library file": "Plik biblioteki",
+  "Save your favorites, playlists and listening stats to a file: as a backup, or to import them into VYBE on your phone. Importing only adds, it never deletes.": "Zapisz ulubione, playlisty i statystyki do pliku: jako kopię zapasową albo żeby wczytać je w VYBE na telefonie. Import tylko dodaje, niczego nie usuwa.",
+  "Library saved": "Biblioteka zapisana",
+  "Export": "Eksportuj",
+  "Added: {f} favorites, {p} playlists, {n} plays": "Dodano: ulubione {f}, playlisty {p}, odtworzenia {n}",
+  "This isn't a VYBE library file": "To nie jest plik biblioteki VYBE",
 };

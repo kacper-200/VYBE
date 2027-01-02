@@ -394,6 +394,64 @@ pub async fn obs_create_source() -> AppResult<String> {
         .map_err(|e| e.to_string())?
 }
 
+/// Ask where to save and write the library there. `None`: cancelled.
+#[tauri::command]
+pub async fn export_library(app: AppHandle) -> AppResult<Option<String>> {
+    blocking(move || {
+        let Some(path) = library_dialog(&app).set_file_name("vybe-library.json").blocking_save_file() else {
+            return Ok(None);
+        };
+        let path = path.into_path().map_err(|e| e.to_string())?;
+        crate::player::stats::flush(&app);
+        let text = crate::library_file::export(&app.state::<AppState>().db.lock_safe())?;
+        std::fs::write(&path, text).map_err(|e| format!("Couldn't save the file: {e}"))?;
+        Ok(Some(path.display().to_string()))
+    })
+    .await
+}
+
+/// Ask for a library file and add what it contains. `None`: cancelled.
+#[tauri::command]
+pub async fn import_library(app: AppHandle) -> AppResult<Option<crate::library_file::Imported>> {
+    blocking(move || {
+        let Some(path) = library_dialog(&app).blocking_pick_file() else {
+            return Ok(None);
+        };
+        let path = path.into_path().map_err(|e| e.to_string())?;
+        let read = |e: std::io::Error| format!("Couldn't read the file: {e}");
+        if std::fs::metadata(&path).map_err(read)?.len() > crate::library_file::MAX_BYTES {
+            return Err("This isn't a VYBE library file".into());
+        }
+        let bytes = std::fs::read(&path).map_err(read)?;
+        let done = crate::library_file::import(
+            &mut app.state::<AppState>().db.lock_safe(),
+            &String::from_utf8_lossy(&bytes),
+        )?;
+        // The song playing now may have become a favorite.
+        if let Some(t) = player::snapshot(&app).track {
+            let favorite = app.state::<AppState>().db.lock_safe().is_favorite(&t.id).unwrap_or(false);
+            player::update(&app, |p| p.favorite = favorite);
+        }
+        library_changed(&app, "imported");
+        Ok(Some(done))
+    })
+    .await
+}
+
+fn library_dialog(app: &AppHandle) -> tauri_plugin_dialog::FileDialogBuilder<tauri::Wry> {
+    use tauri_plugin_dialog::DialogExt;
+    let d = app.dialog().file().add_filter("VYBE", &["json"]);
+    match app.get_webview_window("main") {
+        Some(w) => d.set_parent(&w),
+        None => d,
+    }
+}
+
+/// Dialogs and file work must stay off the main thread.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> AppResult<T> + Send + 'static) -> AppResult<T> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
 // ---------------- app / window ----------------
 
 #[tauri::command]

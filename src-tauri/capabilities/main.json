@@ -41,6 +41,8 @@
     "allow-clear-history",
     "allow-get-stats",
     "allow-clear-stats",
+    "allow-export-library",
+    "allow-import-library",
     "allow-obs-status",
     "allow-obs-list-inputs",
     "allow-obs-create-source",

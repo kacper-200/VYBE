@@ -460,6 +460,14 @@ pub fn refresh_favorite(app: &AppHandle) {
 }
 
 /// Small, stable, non-cryptographic hash for synthetic track ids.
+/// Id for a track that has no YouTube video id.
+pub fn system_track_id(title: &str, artist: Option<&str>) -> String {
+    format!(
+        "sys:{:016x}",
+        fnv1a(&format!("{}|{}", title.trim().to_lowercase(), artist.unwrap_or("").to_lowercase()))
+    )
+}
+
 pub fn fnv1a(s: &str) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in s.bytes() {

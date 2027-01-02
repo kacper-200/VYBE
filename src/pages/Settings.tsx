@@ -119,6 +119,48 @@ function ShortcutInput({
   );
 }
 
+/** Backup, and moving the library to or from VYBE on a phone. */
+function LibraryFileCard() {
+  const run = useAction();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const during = (work: () => Promise<void>) => async () => {
+    setBusy(true);
+    await run(work);
+    setBusy(false);
+  };
+  return (
+    <section className="card">
+      <h3>{t("Library file")}</h3>
+      <p className="row-hint block">
+        {t("Save your favorites, playlists and listening stats to a file: as a backup, or to import them into VYBE on your phone. Importing only adds, it never deletes.")}
+      </p>
+      <div className="btn-row">
+        <button
+          className="btn sm"
+          disabled={busy}
+          onClick={during(async () => {
+            const path = await api.exportLibrary();
+            if (path) toast(t("Library saved"));
+          })}
+        >
+          {t("Export")}
+        </button>
+        <button
+          className="btn sm"
+          disabled={busy}
+          onClick={during(async () => {
+            const r = await api.importLibrary();
+            if (r) toast(t("Added: {f} favorites, {p} playlists, {n} plays", { f: r.favorites, p: r.playlists, n: r.plays }));
+          })}
+        >
+          {t("Import")}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 // ---------- page ----------
 
 const SHORTCUT_ROWS: { key: ShortcutKey; label: string }[] = [
@@ -451,6 +493,8 @@ export function SettingsPage({
         <Toggle label={t("Minimize to tray")} hint={t("Closing or minimizing keeps VYBE running in the tray")} checked={s.minimizeToTray} onChange={(v) => set("minimizeToTray", v)} />
         <Toggle label={t("Always on top")} hint={t("Keep this window above others")} checked={s.alwaysOnTop} onChange={(v) => set("alwaysOnTop", v)} />
       </section>
+
+      <LibraryFileCard />
 
       <section className="card">
         <h3>{t("Appearance")}</h3>

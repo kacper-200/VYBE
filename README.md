@@ -11,6 +11,8 @@
 
 <p align="center">
   <a href="https://github.com/kacper-200/VYBE/releases/latest"><b>Download for Windows</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/kacper-200/VYBE/releases/tag/android-v1.0.0"><b>VYBE for Android</b></a>
 </p>
 
 ---
@@ -29,6 +31,8 @@
 - **Volume control**: slider, hotkeys, or the mouse wheel over the overlay.
 - **Library**: favorites, playlists and listening history, stored locally with an automatic
   backup. Import any YouTube Music playlist by pasting its link.
+- **Library file**: save favorites, playlists and stats to one file, as a backup or to move them
+  between your PC and phone.
 - **Listening stats**: listening time, plays, a per-day chart and your top tracks and artists for
   the last 7 days, 30 days or all time.
 - **Three layouts**: a compact window, a wide one with a side menu and a now-playing bar, or two
@@ -106,6 +110,25 @@ Keep the music on stream at its own level, no matter how loud you listen:
 VYBE then sets the OBS source's volume so the stream stays at that level when you change your
 own volume. If OBS also records **Desktop Audio**, the music gets there too at your own volume:
 capture your game with **Application Audio Capture** instead, or mute Desktop Audio.
+
+## VYBE for Android
+
+A companion app that controls **YouTube Music** on your phone and adds VYBE's library and listening
+stats. Lists play in the background, with the screen off, without opening YouTube Music. It has no
+internet permission: everything stays on the phone.
+
+1. Download the APK from the
+   [Android release](https://github.com/kacper-200/VYBE/releases/tag/android-v1.0.0) and open it
+   (Android 8 or newer, YouTube Music installed).
+2. Turn on **notification access** when VYBE asks. It's the only way Android shows what other apps
+   play; VYBE doesn't read notifications. Greyed out? **App info → ⋮ → Allow restricted settings**.
+3. To bring your PC library along: **Settings → Library file → Export** on the PC, copy the file to
+   the phone, **Settings → Library file → Import** there.
+
+YouTube Music doesn't tell other apps the link of a track, so tracks saved on the phone open its
+search; tracks from the PC library start directly. Tested on Android 16; Spotify is untested.
+
+To build it: `cd android`, then `gradlew assembleDebug` (JDK 17+ and the Android SDK 36).
 
 ## Troubleshooting
 

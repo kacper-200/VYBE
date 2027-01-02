@@ -332,14 +332,7 @@ impl Worker {
         let track = (!title.trim().is_empty()).then(|| {
             let artist = (!artist.trim().is_empty()).then(|| artist.trim().to_string());
             Track {
-                id: format!(
-                    "sys:{:016x}",
-                    super::fnv1a(&format!(
-                        "{}|{}",
-                        title.trim().to_lowercase(),
-                        artist.clone().unwrap_or_default().to_lowercase()
-                    ))
-                ),
+                id: super::system_track_id(&title, artist.as_deref()),
                 video_id: None,
                 title: title.trim().to_string(),
                 artist,
